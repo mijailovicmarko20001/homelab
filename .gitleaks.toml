@@ -1,0 +1,21 @@
+# gitleaks config: the built-in rules plus secrets specific to this lab.
+# Used by the pre-commit hook and by the Claude Code hook (ADR-0007).
+# Test a rule with: printf '%s' 'text to scan' | gitleaks stdin --config .gitleaks.toml
+
+title = "homelab"
+
+[extend]
+# Keep all of gitleaks' default rules (cloud keys, private keys, generic API keys, ...).
+useDefault = true
+
+[[rules]]
+id = "k3s-join-token"
+description = "k3s join token (K10<CA hash>::<user>:<password>), from /var/lib/rancher/k3s/server/node-token"
+regex = '''K10[0-9a-f]{64}::[a-z0-9]+:[A-Za-z0-9]+'''
+keywords = ["k10"]
+
+[[rules]]
+id = "kubeconfig-client-credential"
+description = "Client key or certificate embedded in a kubeconfig (the k3s admin kubeconfig has both)"
+regex = '''(client-key-data|client-certificate-data)\s*:\s*['"]?[A-Za-z0-9+/=]{40,}'''
+keywords = ["client-key-data", "client-certificate-data"]

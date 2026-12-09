@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/scan-secrets.sh",
+            "timeout": 30,
+            "statusMessage": "Scanning edit for secrets"
+          }
+        ]
+      }
+    ]
+  }
+}

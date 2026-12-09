@@ -1,0 +1,142 @@
+# Homelab plan
+
+The roadmap, in phases. Each phase ends in a working, useful state, so it's fine to pause between phases. Tick boxes as you go and link the commit or runbook where it helps.
+
+This file is the only place that records the current phase. Everything else links here.
+
+**Current phase: 0**
+
+Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, skills, agents, CI) that isn't tied to a phase.
+
+| Phase | Goal | Done when |
+| --- | --- | --- |
+| 0 | Repo and prep | Repo pushed, USB stick written, BIOS set |
+| 1 | OS install and node prep | Both laptops run headless Debian, reachable by SSH at fixed IPs |
+| 2 | k3s by hand | `kubectl get nodes` shows 2 Ready nodes from your workstation |
+| 3 | GitOps | The cluster syncs itself from this repo |
+| 4 | Platform | LoadBalancer IPs, ingress with TLS, encrypted secrets, replicated storage |
+| 5 | Observability and backups | Dashboards, logs, alerts, and a tested restore |
+| 6 | Automate and rebuild | Ansible rebuilds both nodes from scratch; restore from backup works |
+| 7 | Apps | Vaultwarden, Immich or Nextcloud, Jellyfin, remote access via Tailscale |
+| 8 | High availability | Mini PC joins; 3 servers behind a kube-vip virtual IP |
+| Later | Sandbox | Talos on the mini PC (or a VM) to compare |
+
+---
+
+## Phase 0: Repo and prep
+
+- [x] Set up the workstation: pre-commit, gitleaks, Claude Code settings ([runbook 00](runbooks/00-workstation-setup.md))
+- [ ] Create the GitHub repo and push this scaffold
+- [ ] Download the Debian 13 netinst ISO (amd64) and verify its checksum
+- [ ] Write it to the USB stick (Rufus, balenaEtcher or `dd`)
+- [ ] Note each laptop's RAM, CPU and SSD size in the [inventory](hardware-inventory.md), and its serial number in the local inventory file
+- [ ] Plug in each Ethernet adapter and write its MAC address into the local inventory file (it's usually on a label, or visible in the installer later)
+- [ ] Set BIOS options on both laptops (see [runbook 01](runbooks/01-os-install.md#1-bios-settings))
+- [ ] Confirm the network: subnet and gateway (done: `192.168.1.0/24`), router DHCP range (inferred to start at .100; confirmation asked from the provider), adapter MACs (see [Confirm the network](hardware-inventory.md#confirm-the-network))
+- [ ] Decide node IPs and reserve them on the router (see [inventory](hardware-inventory.md#network)). The router is provider-locked: if reservations aren't possible, use static IPs instead and record that in an ADR
+
+## Phase 1: OS install and node prep
+
+Runbooks: [01-os-install](runbooks/01-os-install.md), [02-node-prep](runbooks/02-node-prep.md)
+
+- [ ] Install Debian on `hl-node1` (32 GB), no desktop, SSH server only
+- [ ] Install Debian on `hl-node2` (16 GB)
+- [ ] SSH key login from your workstation; password login disabled
+- [ ] Lid close ignored, laptops run closed
+- [ ] Battery charge capped at ~80% with TLP
+- [ ] `lm-sensors` installed and temperatures look sane
+- [ ] Swap off, Wi-Fi off, Ethernet is the only network
+- [ ] Unattended security updates on
+- [ ] Both nodes ping each other by IP and by hostname
+
+## Phase 2: k3s by hand
+
+Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
+
+- [ ] Install k3s server on `hl-node1` with `bootstrap/k3s/server-config.yaml` (embedded etcd, servicelb and traefik disabled)
+- [ ] Join `hl-node2` as agent with `bootstrap/k3s/agent-config.yaml`
+- [ ] Copy kubeconfig to your workstation, `kubectl get nodes` works
+- [ ] Record the installed k3s version in the inventory
+- [ ] Smoke test: deploy nginx, `kubectl port-forward`, see the page
+- [ ] Try a reboot of each node and check the cluster comes back by itself
+
+## Phase 3: GitOps
+
+- [ ] Choose Argo CD or Flux and record it in a decision ([ADR-0005](decisions/0005-gitops-tool.md), open)
+- [ ] Bootstrap it pointing at `clusters/homelab/`
+- [ ] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
+- [ ] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it
+- [ ] From now on: no `kubectl apply` by hand except for debugging
+- [ ] Enforce that for Claude too: move the mutating `kubectl`/`helm` rules from `ask` to `deny` in `.claude/settings.local.json` (and the `.example` template)
+- [ ] Add `kubeconform` (manifest schema checks) to `.pre-commit-config.yaml`
+
+## Phase 4: Platform
+
+Install each through GitOps, one at a time, and verify before the next.
+
+- [ ] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range
+- [ ] **Traefik** as ingress controller, exposed via a MetalLB IP
+- [ ] **cert-manager** with a ClusterIssuer (Let's Encrypt DNS-01 if you own a domain, or a self-signed/internal CA otherwise)
+- [ ] **Secrets**: Sealed Secrets or SOPS+age, recorded in a decision; first real secret committed encrypted
+- [ ] **Longhorn** for replicated volumes (needs `open-iscsi` and `nfs-common` on nodes), replica count 2
+- [ ] Local DNS: wildcard `*.lab.home.arpa` (or your domain) pointing at the Traefik IP, in the router or Pi-hole/AdGuard
+
+## Phase 5: Observability and backups
+
+- [ ] **kube-prometheus-stack** (Prometheus, Alertmanager, Grafana) with trimmed retention to suit 16 GB
+- [ ] **Loki** + Promtail/Alloy for logs
+- [ ] Node temperature and battery metrics visible in Grafana
+- [ ] One alert that actually reaches you (e.g. node down, disk > 80%, temperature high)
+- [ ] **Velero** backing up to off-cluster storage (NAS, USB disk via MinIO, or cloud S3)
+- [ ] Restore drill: delete a namespace, restore it from Velero
+
+## Phase 6: Automate and rebuild
+
+- [ ] Ansible inventory and playbooks reproducing runbooks 02 and 03
+- [ ] Wipe `hl-node2`, rebuild it with Ansible, rejoin the cluster
+- [ ] (Optional, braver) Rebuild the whole cluster and restore from Velero
+- [ ] Runbooks updated to say "Ansible does this now" with the manual steps kept as reference
+
+Doing this before Phase 7 means the rebuild drill happens before anything precious (passwords, photos) lives on the cluster.
+
+## Phase 7: Apps
+
+- [ ] **Tailscale** for remote access (subnet router or Kubernetes operator)
+- [ ] **Vaultwarden** with backups verified first
+- [ ] **Immich** or **Nextcloud** (decision record; Immich if photos are the main goal)
+- [ ] **Jellyfin** (note: T14s iGPU transcoding is limited, prefer direct play)
+- [ ] Each app: own namespace, resource limits, Longhorn volume, Velero schedule, ingress with TLS
+
+## Phase 8: High availability
+
+- [ ] Mini PC added to inventory, Debian installed, node prep via Ansible
+- [ ] **kube-vip** for a virtual IP in front of the API server
+- [ ] `hl-node2` and `hl-node3` promoted to servers (3 etcd members)
+- [ ] Kubeconfig switched to the VIP
+- [ ] Failure drill: power off any one node, cluster keeps working
+
+## Later: Talos sandbox
+
+- [ ] Talos on the mini PC or in a VM, to compare with Debian+k3s
+
+## Repo tooling track
+
+Not tied to a phase; do these when they help. Order matters within the track.
+
+- [x] `.gitignore`, gitleaks pre-commit hook, Claude Code secret-scanning hook ([ADR-0007](decisions/0007-secret-scanning.md))
+- [x] Claude Code local permissions: read-only `kubectl` allowed, changes ask, credentials denied ([runbook 00](runbooks/00-workstation-setup.md#4-claude-code-settings-for-this-repo))
+- [x] Skills: `/new-adr`, `/new-runbook` (`.claude/skills/`)
+- [x] Agent: `repo-consistency-reviewer` (`.claude/agents/`)
+- [ ] Use the reviewer before commits for a few weeks; note in the [journal](journal/README.md) what it catches and what it misses
+- [ ] Decide [ADR-0008](decisions/0008-agents-in-ci.md): how agents fit in CI/CD (needs the repo on GitHub)
+- [ ] Then, per ADR-0008: CI workflow running `pre-commit run --all-files`, GitHub push protection, Renovate for pinned versions, agent review on PRs
+
+---
+
+## Open questions
+
+- GitOps tool: Argo CD (nice UI, easy to learn) vs Flux (lighter, very Git-native)
+- Secrets: Sealed Secrets (simplest) vs SOPS+age (works outside the cluster too)
+- Domain: buy one for real TLS certs, or stay on `home.arpa` with an internal CA
+- Backup target for Velero: what off-cluster storage is available
+- Agents in CI/CD: deterministic gate only, or an advisory agent review too, and via the GitHub Action or headless `claude -p` ([ADR-0008](decisions/0008-agents-in-ci.md))

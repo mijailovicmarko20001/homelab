@@ -1,0 +1,14 @@
+# Runbooks
+
+Step-by-step procedures, in the order you run them. Every command says which host it runs on, and every risky step has a "verify". Config files are copied from [bootstrap/](../../bootstrap/), never retyped.
+
+New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of an existing one.
+
+| # | Runbook | Phase |
+| --- | --- | --- |
+| 00 | [Set up your workstation](00-workstation-setup.md) | 0 |
+| 01 | [Install Debian on a node](01-os-install.md) | 1 |
+| 02 | [Prepare a node for Kubernetes](02-node-prep.md) | 1 |
+| 03 | [Install k3s by hand](03-k3s-install.md) | 2 |
+
+Next ones (to write as we get there): 04 GitOps bootstrap, 05 MetalLB, 06 Traefik + cert-manager, ...

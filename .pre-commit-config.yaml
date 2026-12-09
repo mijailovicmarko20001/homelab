@@ -1,0 +1,30 @@
+# Git pre-commit hooks (ADR-0007). Install once per clone: `pre-commit install`.
+# Run by hand on everything: `pre-commit run --all-files`.
+# The same command is what CI will run later (ADR-0008), so local and CI checks stay identical.
+# Versions are pinned (rule 5); bump them with `pre-commit autoupdate`.
+
+repos:
+  # Secret scanning: blocks the commit if a staged change looks like a secret.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # Small hygiene checks.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-yaml
+        args: [--allow-multiple-documents]   # Kubernetes manifests often hold several documents
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]   # two trailing spaces are a line break in Markdown
+
+  # YAML style, mostly for the Kubernetes manifests from Phase 3 on. Rules in .yamllint.yaml.
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint

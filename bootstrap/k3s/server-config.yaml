@@ -1,0 +1,21 @@
+# /etc/rancher/k3s/config.yaml on hl-node1 (k3s server)
+# Copied onto the node unchanged; see docs/runbooks/03-k3s-install.md.
+# See docs/decisions/0002 and 0003 for why.
+
+# Embedded etcd from day one, so we can add servers later (Phase 8).
+cluster-init: true
+
+# Use the Ethernet IP, never Wi-Fi. Must match the node's DHCP reservation (docs/hardware-inventory.md).
+node-ip: 192.168.1.11
+
+# Extra names/IPs the API server certificate is valid for.
+# Add the kube-vip VIP here in Phase 8.
+tls-san:
+  - 192.168.1.11
+  - hl-node1
+  - hl-node1.home.arpa
+
+# MetalLB and Traefik are installed via GitOps instead (ADR-0003).
+disable:
+  - servicelb
+  - traefik

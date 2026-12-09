@@ -1,0 +1,51 @@
+{
+  "env": {
+    "KUBECONFIG": "/Users/YOUR_USER/.kube/homelab.yaml"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(kubectl get *)",
+      "Bash(kubectl describe *)",
+      "Bash(kubectl logs *)",
+      "Bash(kubectl events *)",
+      "Bash(kubectl top *)",
+      "Bash(kubectl explain *)",
+      "Bash(kubectl api-resources *)",
+      "Bash(kubectl version *)",
+      "Bash(kubectl config current-context)",
+      "Bash(kubectl config get-contexts *)",
+      "Bash(gitleaks *)",
+      "Bash(pre-commit run *)"
+    ],
+    "ask": [
+      "Bash(kubectl apply *)",
+      "Bash(kubectl create *)",
+      "Bash(kubectl delete *)",
+      "Bash(kubectl edit *)",
+      "Bash(kubectl patch *)",
+      "Bash(kubectl replace *)",
+      "Bash(kubectl scale *)",
+      "Bash(kubectl rollout *)",
+      "Bash(kubectl label *)",
+      "Bash(kubectl annotate *)",
+      "Bash(kubectl drain *)",
+      "Bash(kubectl cordon *)",
+      "Bash(kubectl exec *)",
+      "Bash(helm install *)",
+      "Bash(helm upgrade *)",
+      "Bash(helm uninstall *)"
+    ],
+    "deny": [
+      "Bash(kubectl get secret*)",
+      "Bash(kubectl * get secret*)",
+      "Bash(kubectl config view --raw *)",
+      "Read(~/.kube/**)",
+      "Read(~/.ssh/id_*)",
+      "Read(**/node-token)",
+      "Read(**/*.kubeconfig)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.agekey)"
+    ]
+  }
+}

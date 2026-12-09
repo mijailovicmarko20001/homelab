@@ -1,0 +1,46 @@
+# Secrets: never commit these (CLAUDE.md rule 1, ADR-0007).
+# This only stops known file names; gitleaks (pre-commit) checks file contents.
+
+# Kubernetes credentials
+kubeconfig*
+*.kubeconfig
+k3s.yaml
+
+# k3s join token
+node-token
+token
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+
+# Encryption keys for Phase 4 secrets (SOPS+age or Sealed Secrets backups)
+*.agekey
+age-key.txt
+keys.txt
+sealed-secrets-key*.yaml
+
+# Private details kept out of the public repo (e.g. docs/hardware-inventory.local.md)
+*.local.md
+
+# Claude Code personal settings for this repo (permissions, local env)
+.claude/settings.local.json
+
+# Installer images downloaded next to the repo
+*.iso
+SHA256SUMS*
+
+# OS and editor clutter
+.DS_Store
+*.swp
+.idea/

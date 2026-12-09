@@ -1,0 +1,17 @@
+# bootstrap
+
+Files copied onto hosts by hand during Phases 1-2 (see `docs/runbooks/`). Ansible will reuse them in Phase 6.
+
+**These files are the source of truth.** Runbooks copy them onto the nodes; they never retype their contents. To change a host setting, change the file here, commit, and copy it again.
+
+| File | Goes to | Used in |
+| --- | --- | --- |
+| `host/logind-lid.conf` | `/etc/systemd/logind.conf.d/lid.conf` | runbook 02 |
+| `host/tlp-battery.conf` | `/etc/tlp.d/90-homelab.conf` | runbook 02 |
+| `host/sshd-hardening.conf` | `/etc/ssh/sshd_config.d/10-homelab.conf` | runbook 02 |
+| `k3s/server-config.yaml` | `/etc/rancher/k3s/config.yaml` on hl-node1 | runbook 03 |
+| `k3s/agent-config.yaml` | `/etc/rancher/k3s/config.yaml` on hl-node2 | runbook 03 |
+
+How they get there: runbook 02 copies this whole folder to `~/homelab-bootstrap/` on each node with `scp`, and each step installs one file from it with `sudo install`.
+
+No secret ever goes in these files. The k3s join token lives only on the node, in `/etc/rancher/k3s/token` (mode 600), which `agent-config.yaml` points at with `token-file:`.

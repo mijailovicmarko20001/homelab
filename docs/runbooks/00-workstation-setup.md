@@ -1,0 +1,122 @@
+# 00: Set up your workstation
+
+Do this once on the computer you work from (a Mac), before anything else and again on any new clone of the repo. It installs the tools that stop secrets from being committed and sets up Claude Code for this repo.
+
+Why: [ADR-0007](../decisions/0007-secret-scanning.md).
+
+**You need:** [Homebrew](https://brew.sh), and a clone of this repo.
+
+All commands below run on your workstation, from the repo root.
+
+## 1. Install the tools
+
+```bash
+# on workstation
+brew install pre-commit gitleaks jq
+```
+
+- `pre-commit` runs checks before every `git commit` (config in `.pre-commit-config.yaml`).
+- `gitleaks` finds secrets in text (config in `.gitleaks.toml`).
+- `jq` reads JSON; the Claude Code hook needs it (macOS 15+ already ships one).
+
+**Verify:**
+
+```bash
+# on workstation
+pre-commit --version && gitleaks version && jq --version
+```
+
+All three print a version.
+
+## 2. Turn on the git hook
+
+```bash
+# on workstation, from the repo root
+pre-commit install
+```
+
+**Verify:**
+
+```bash
+# on workstation
+pre-commit run --all-files
+```
+
+Every line ends in `Passed` or `Skipped`. The first run takes a minute while pre-commit downloads the pinned hook versions. If `fix end of files` or `trim trailing whitespace` says `Failed`, it has already fixed the files; run the command again and it passes.
+
+## 3. Check that a secret really gets blocked
+
+This feeds a freshly generated fake k3s token to gitleaks. Nothing is written to disk.
+
+```bash
+# on workstation, from the repo root
+printf 'token: K10%s::server:%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" \
+  | gitleaks stdin --config .gitleaks.toml --no-banner --redact --verbose
+echo "exit code: $?"
+```
+
+**Verify:** the output says `leaks found: 1`, shows `RuleID: k3s-join-token`, and the exit code is `1`.
+
+## 4. Claude Code settings for this repo
+
+Two settings files live in `.claude/`:
+
+| File | In Git? | What it does |
+| --- | --- | --- |
+| `.claude/settings.json` | yes | Runs `.claude/hooks/scan-secrets.sh` before every Claude Write or Edit, and blocks it if gitleaks finds a secret. (Files written by shell commands are caught later, by the git hook.) |
+| `.claude/settings.local.json` | no (ignored) | Your own permissions: read-only `kubectl` runs without asking, changes to the cluster always ask, reading kubeconfigs and keys is denied. Also points `KUBECONFIG` at the homelab cluster so Claude never talks to another cluster from this repo. |
+
+On a fresh clone, create the local file from the template and put your macOS user name into the path:
+
+```bash
+# on workstation, from the repo root
+cp .claude/settings.local.example.json .claude/settings.local.json
+sed -i.bak "s#/Users/YOUR_USER/#$HOME/#" .claude/settings.local.json && rm .claude/settings.local.json.bak
+```
+
+**Verify:**
+
+```bash
+# on workstation
+jq -r '.env.KUBECONFIG' .claude/settings.local.json     # prints your real home path
+git check-ignore .claude/settings.local.json            # prints the path, so Git ignores it
+```
+
+Restart Claude Code (or open `/hooks` once) so it loads the settings.
+
+## 5. Private details for this public repo
+
+The repo is public, so two things stay out of it.
+
+**The private inventory file.** Serial numbers, MAC addresses and router details live in a git-ignored copy of the inventory template:
+
+```bash
+# on workstation, from the repo root
+cp docs/hardware-inventory.local.example.md docs/hardware-inventory.local.md
+```
+
+**Your work email.** Commits use your GitHub "noreply" address, set for this repo only. Find yours under GitHub > Settings > Emails.
+
+```bash
+# on workstation, from the repo root
+git config user.email "ID+USERNAME@users.noreply.github.com"
+```
+
+**Verify:**
+
+```bash
+# on workstation
+git check-ignore docs/hardware-inventory.local.md    # prints the path
+git config user.email                                # prints the noreply address
+```
+
+## Notes for macOS
+
+Your workstation runs macOS, whose command-line tools are the BSD versions, not GNU. The differences that bite in runbooks:
+
+| Task | Linux (GNU) | macOS (BSD) | Works on both |
+| --- | --- | --- | --- |
+| Edit a file in place | `sed -i 's/a/b/' f` | `sed -i '' 's/a/b/' f` | `sed -i.bak 's/a/b/' f && rm f.bak` |
+| Check a SHA-256 sum | `sha256sum -c SUMS` | `shasum -a 256 -c SUMS` | |
+
+Runbook commands marked `# on workstation` are written to work on macOS.

@@ -1,0 +1,11 @@
+# /etc/rancher/k3s/config.yaml on hl-node2 (k3s agent)
+# Copied onto the node unchanged; see docs/runbooks/03-k3s-install.md.
+
+server: https://192.168.1.11:6443
+
+# The join token lives in its own root-only file on the node, never in this repo.
+# Keeping it out of this file means this file needs no editing and holds no secret.
+token-file: /etc/rancher/k3s/token
+
+# Use the Ethernet IP. Must match the node's DHCP reservation (docs/hardware-inventory.md).
+node-ip: 192.168.1.12
