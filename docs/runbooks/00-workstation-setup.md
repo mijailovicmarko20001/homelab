@@ -84,7 +84,21 @@ git check-ignore .claude/settings.local.json            # prints the path, so Gi
 
 Restart Claude Code (or open `/hooks` once) so it loads the settings.
 
-## 5. Private details for this public repo
+## 5. Allow local network access (macOS 15+)
+
+macOS asks each app for permission before it can talk to devices on your home network. An app without it gets a misleading `No route to host` when it pings or SSHes to a node, even though the router answers fine.
+
+Open **System Settings > Privacy & Security > Local Network** and switch on every app you run lab commands from: **Terminal** (or iTerm), and **Visual Studio Code**, which Claude Code runs inside. Then quit the app (Cmd+Q) and reopen it.
+
+**Verify**, once a node is up (runbook 01):
+
+```bash
+# on workstation, from each of those apps
+ping -c 3 192.168.1.1          # the router: works even without the permission
+ping -c 3 <node IP>            # a node: replies only with the permission
+```
+
+## 6. Private details for this public repo
 
 The repo is public, so two things stay out of it.
 

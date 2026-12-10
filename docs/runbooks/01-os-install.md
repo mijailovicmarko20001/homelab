@@ -31,7 +31,11 @@ Make the USB stick (step 2) on `hl-node2` while it still runs Windows, then inst
 
 The Mac has no USB-A port, so the stick is written from `hl-node2` before it gets wiped.
 
-1. Download the **Debian 13 netinst amd64** ISO from <https://www.debian.org/distrib/netinst>, plus the `SHA256SUMS` file from the same folder, into `Downloads`.
+1. Download two files from the official folder <https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/> into `Downloads`:
+   - **`debian-13.X.Y-amd64-netinst.iso`** (about 700 MB; X.Y is the current point release, 13.8.0 on 2026-12-09). **Not** `debian-mac-...`: that variant is only for old Intel Macs, as the folder's README explains.
+   - **`SHA256SUMS`**. Right-click it and choose **Save link as**; a plain click may only open it in the browser. If Windows saves it as `SHA256SUMS.txt`, use that name below.
+
+   Architecture check: Windows Settings > System > About shows "x64-based processor", which is what Debian calls **amd64**.
 2. Verify it in PowerShell:
    ```powershell
    # on the Windows laptop, in PowerShell
@@ -40,12 +44,19 @@ The Mac has no USB-A port, so the stick is written from `hl-node2` before it get
    $expected = ((Select-String -Path SHA256SUMS -Pattern $iso.Name -SimpleMatch).Line -split '\s+')[0]
    (Get-FileHash $iso.FullName -Algorithm SHA256).Hash -eq $expected
    ```
-   **Verify:** the last line prints `True`. `False` means a broken or tampered download: delete it and download again.
+   **Verify:** the last line prints `True`. `False` means a broken or tampered download: delete it and download again. An ISO from any other site is fine only if its hash matches Debian's `SHA256SUMS`.
+
+   No `SHA256SUMS` file? Compare by eye instead: run `(Get-FileHash .\debian-13.X.Y-amd64-netinst.iso -Algorithm SHA256).Hash` and compare with the line for that file name on the `SHA256SUMS` page (case doesn't matter).
 3. Write it with **Rufus** (portable version from <https://rufus.ie>, no install needed):
    1. Plug in the stick. Under **Device**, pick it, and check the size: everything on it gets erased.
-   2. **SELECT** the Debian ISO. Leave partition scheme **GPT** and target system **UEFI**.
-   3. **START**. When Rufus asks how to write the "ISOHybrid" image, choose **DD Image mode**, which Debian recommends.
-   4. When it says **READY**, close Rufus and eject the stick.
+   2. **SELECT** the Debian ISO.
+   3. Leave **everything else at its defaults**: Rufus shows partition scheme **MBR** and target system **BIOS or UEFI** for this image, which is correct. The "Format Options" (file system, cluster size, volume label, quick format) don't matter: in DD mode Rufus copies Debian's image byte for byte and the image brings its own layout. You never format the stick yourself.
+   4. **START**. When Rufus asks how to write the "ISOHybrid" image, choose **DD Image mode**, which Debian recommends. Confirm that the stick's data will be destroyed.
+   5. When it says **READY**, close Rufus and eject the stick.
+
+   Afterwards Windows may say the stick "needs to be formatted". **Click Cancel.** Windows can't read the Linux layout, and formatting would erase the installer.
+
+The laptop boots the stick in UEFI mode with Secure Boot on, and the installer then creates a GPT layout on the laptop's SSD by itself. You don't choose either anywhere.
 
 On a Mac with a USB-A adapter, the same steps are `shasum -a 256 -c SHA256SUMS --ignore-missing` to verify, then balenaEtcher to write.
 

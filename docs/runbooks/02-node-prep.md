@@ -177,14 +177,17 @@ EOF
 
 Debian may already have a `127.0.1.1 hl-nodeX` line for the node itself; that's fine.
 
-## 12. Time sync
+## 12. Time sync and time zone
+
+Both nodes must use the same time zone. The installer picks one from the language you chose (English (US) gives a US zone), so set it explicitly. UTC is the usual choice for servers: no daylight-saving jumps, and Kubernetes logs in UTC anyway.
 
 ```bash
 # on the node
+sudo timedatectl set-timezone Etc/UTC
 timedatectl
 ```
 
-**Verify:** `System clock synchronized: yes`. If not: `sudo apt install -y systemd-timesyncd`.
+**Verify:** `Time zone: Etc/UTC` and `System clock synchronized: yes`. If the clock isn't synchronized: `sudo apt install -y systemd-timesyncd`.
 
 ## 13. Final check and reboot
 
