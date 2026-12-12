@@ -5,7 +5,7 @@
 # Embedded etcd from day one, so we can add servers later (Phase 8).
 cluster-init: true
 
-# Use the Ethernet IP, never Wi-Fi. Must match the node's DHCP reservation (docs/hardware-inventory.md).
+# Use the Ethernet IP, never Wi-Fi. Must match the node's static IP (ADR-0009, docs/hardware-inventory.md).
 node-ip: 192.168.1.11
 
 # Extra names/IPs the API server certificate is valid for.

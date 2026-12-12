@@ -1,25 +1,120 @@
 # 02: Prepare a node for Kubernetes
 
-Run on **each** node after [01-os-install](01-os-install.md). Everything here is over SSH from your workstation.
+Run on **each** node after [01-os-install](01-os-install.md). Most of it runs over SSH from your workstation; step 3 runs at the node's own keyboard.
 
-Replace `YOUR_USER` with the user you created in the installer. The IPs are the ones in the [inventory](../hardware-inventory.md). Commands marked `# on workstation` run on your Mac; `# on the node` means the node you are preparing (`hl-node1` or `hl-node2`).
+Replace `YOUR_USER` with the user you created in the installer. Commands marked `# on workstation` run on your Mac; `# on the node` means the node you are preparing (`hl-node1` or `hl-node2`).
 
 Config files are never typed in here: they come from [bootstrap/](../../bootstrap/), which step 2 copies onto the node.
 
-## 1. SSH keys
+| Node | Address now (from runbook 01) | Fixed address after step 3 ([ADR-0009](../decisions/0009-static-node-ips.md)) |
+| --- | --- | --- |
+| `hl-node1` | its DHCP address, `192.168.1.10x` | `192.168.1.11` |
+| `hl-node2` | its DHCP address, `192.168.1.10x` | `192.168.1.12` |
 
-Shown for `hl-node1` (`192.168.1.11`); for `hl-node2` use `192.168.1.12`.
+Until step 3, use the node's current DHCP address in place of `DHCP_IP` below.
+
+## 1. SSH keys
 
 ```bash
 # on workstation: create a key if you don't have one
 ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519 -C "homelab"
 
 # on workstation: copy it to the node
-ssh-copy-id YOUR_USER@192.168.1.11
+ssh-copy-id YOUR_USER@DHCP_IP
 
 # on workstation: verify you get in WITHOUT a password prompt
-ssh YOUR_USER@192.168.1.11
+ssh YOUR_USER@DHCP_IP 'hostname'
 ```
+
+**Verify:** the last command prints the node's name without asking for a password.
+
+## 2. Copy the bootstrap files to the node
+
+```bash
+# on workstation, from the repo root
+ssh YOUR_USER@DHCP_IP 'rm -rf ~/homelab-bootstrap'
+scp -r bootstrap YOUR_USER@DHCP_IP:homelab-bootstrap
+```
+
+**Verify:** `ssh YOUR_USER@DHCP_IP 'ls ~/homelab-bootstrap/host'` lists the `.conf` files and `network-static.tmpl`. (The quotes matter: without them, `~` would expand to your home folder on the Mac.)
+
+If you change a file in `bootstrap/` later, commit it and copy the folder again (with `hl-node1` in place of `YOUR_USER@DHCP_IP` once step 4 is done) before re-installing it.
+
+## 3. Fixed IP address
+
+The node gets its permanent address ([ADR-0009](../decisions/0009-static-node-ips.md)). Nothing changes until the reboot at the end, so all of this runs over SSH from your workstation, connected to the DHCP address.
+
+```bash
+# on workstation
+ssh YOUR_USER@DHCP_IP
+```
+
+First install `resolvconf`, which applies the DNS settings from the static config:
+
+```bash
+# on the node
+sudo apt update && sudo apt install -y resolvconf
+```
+
+Then write the static config. Set `NODE_IP` for the node you are on:
+
+```bash
+# on the node
+NODE_IP=192.168.1.11      # 192.168.1.12 on hl-node2
+IFACE=$(ip -o route get 192.168.1.1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+[ -n "$IFACE" ] && echo "interface: $IFACE" || echo "ERROR: no interface found, stop here"
+```
+
+**Verify:** it prints `interface: enx...` or `interface: enp...` (the Ethernet adapter), not `wlp...` and not `ERROR`. Write the name into the local inventory file.
+
+```bash
+# on the node
+# keep the installer's original once; a second run won't overwrite it
+sudo cp -n /etc/network/interfaces /etc/network/interfaces.orig
+
+sed -e "s/@IFACE@/$IFACE/g" -e "s/@ADDRESS@/$NODE_IP/g" \
+  ~/homelab-bootstrap/host/network-static.tmpl | sudo tee /etc/network/interfaces.d/10-homelab >/dev/null
+
+# switch off the installer's DHCP setup for this interface
+sudo sed -i "/^[^#].*$IFACE/ s/^/#/" /etc/network/interfaces
+```
+
+**Verify** before rebooting:
+
+```bash
+# on the node
+grep '^source /etc/network/interfaces.d' /etc/network/interfaces    # the .d folder is read
+grep "$IFACE" /etc/network/interfaces                               # only commented (#) lines
+cat /etc/network/interfaces.d/10-homelab                            # your interface and address, no @...@ left
+```
+
+Then reboot. The SSH session closes, and the node comes back on its new address:
+
+```bash
+# on the node
+sudo reboot
+```
+
+**Verify** about a minute later, from your workstation:
+
+```bash
+# on workstation, in Terminal.app (192.168.1.12 for hl-node2)
+ping -c 3 192.168.1.11
+ssh YOUR_USER@192.168.1.11 'ip -br addr; ip route | grep default; getent hosts deb.debian.org'
+```
+
+Expect: replies to the ping; then the Ethernet interface with `192.168.1.11/24`, `default via 192.168.1.1`, and an address for `deb.debian.org` (so DNS works). SSH asks you to confirm the host again because the address is new; answer `yes`.
+
+**If the node doesn't come back**, go to its keyboard, log in, and undo it; the node returns to DHCP:
+
+```bash
+# on the node, at its console
+sudo cp /etc/network/interfaces.orig /etc/network/interfaces
+sudo rm /etc/network/interfaces.d/10-homelab
+sudo reboot
+```
+
+## 4. SSH names
 
 Add both nodes to `~/.ssh/config` on your workstation (once), so `ssh hl-node1` just works. The rest of the runbooks rely on these names.
 
@@ -33,21 +128,9 @@ Host hl-node2
   User YOUR_USER
 ```
 
-**Verify:** `ssh hl-node1 hostname` prints `hl-node1`.
+**Verify:** `ssh hl-node1 hostname` prints `hl-node1` (and `ssh hl-node2 hostname` prints `hl-node2`).
 
-## 2. Copy the bootstrap files to the node
-
-```bash
-# on workstation, from the repo root (replace hl-node1 with the node you are preparing)
-ssh hl-node1 'rm -rf ~/homelab-bootstrap'
-scp -r bootstrap hl-node1:homelab-bootstrap
-```
-
-**Verify:** `ssh hl-node1 'ls ~/homelab-bootstrap/host'` lists the three `.conf` files. (The quotes matter: without them, `~` would expand to your home folder on the Mac.)
-
-If you change a file in `bootstrap/` later, commit it and run these two commands again before re-installing it.
-
-## 3. Base packages and updates
+## 5. Base packages and updates
 
 ```bash
 # on the node
@@ -58,7 +141,7 @@ sudo apt install -y curl vim htop git tlp lm-sensors rfkill \
 
 `open-iscsi` and `nfs-common` are for Longhorn in Phase 4; installing them now saves a trip.
 
-## 4. Turn off password SSH login
+## 6. Turn off password SSH login
 
 Only after step 1 works, or you will lock yourself out.
 
@@ -68,14 +151,14 @@ sudo install -m 644 ~/homelab-bootstrap/host/sshd-hardening.conf /etc/ssh/sshd_c
 sudo sshd -t && sudo systemctl reload ssh
 ```
 
-**Verify** in a *new* terminal before closing the current one: `ssh hl-node1` still works. And this one is refused:
+**Verify** in a *new* terminal before closing the current one: `ssh hl-node1` (or `ssh hl-node2`) still works. And this one is refused:
 
 ```bash
 # on workstation
 ssh -o PubkeyAuthentication=no hl-node1      # expect: Permission denied (publickey)
 ```
 
-## 5. Ignore lid close
+## 7. Ignore lid close
 
 ```bash
 # on the node
@@ -83,7 +166,7 @@ sudo install -D -m 644 ~/homelab-bootstrap/host/logind-lid.conf /etc/systemd/log
 sudo systemctl restart systemd-logind
 ```
 
-**Verify:** close the lid, wait 30 seconds, then `ping -c 3 hl-node1` from your workstation. It should keep answering.
+**Verify:** close the lid, wait 30 seconds, then `ping -c 3 192.168.1.11` (`.12` for hl-node2) from your workstation. It should keep answering. (`ping` doesn't use the names from `~/.ssh/config`; only `ssh` and `scp` do.)
 
 Optional: turn the console screen off after 60 s so the display doesn't stay lit:
 
@@ -94,7 +177,7 @@ grep -q consoleblank /etc/default/grub || \
 sudo update-grub
 ```
 
-## 6. Battery cap at 80% (TLP)
+## 8. Battery cap at 80% (TLP)
 
 ```bash
 # on the node
@@ -114,7 +197,7 @@ You should see start 75 and stop 80. If the battery is above 80% it won't drain 
 
 `USB_AUTOSUSPEND=0` in that file matters: without it, USB power saving can drop the USB Ethernet adapter at random.
 
-## 7. Temperature sensors
+## 9. Temperature sensors
 
 ```bash
 # on the node
@@ -124,7 +207,7 @@ sensors
 
 Normal idle CPU temperatures are roughly 40-55 °C. If you see 80 °C+ at idle with the lid closed, improve ventilation (stand them on their side, or open the lid a little).
 
-## 8. Swap off
+## 10. Swap off
 
 Kubernetes expects no swap.
 
@@ -136,7 +219,7 @@ sudo sed -i '/\sswap\s/ s/^/#/' /etc/fstab
 
 **Verify:** `free -h` shows `Swap: 0B`.
 
-## 9. Wi-Fi off
+## 11. Wi-Fi off
 
 So the node never accidentally uses Wi-Fi for cluster traffic.
 
@@ -147,7 +230,7 @@ sudo rfkill block wifi
 
 This persists across reboots. **Verify:** `ip -br addr` shows no IP on any `wlp...` interface.
 
-## 10. Automatic security updates
+## 12. Automatic security updates
 
 ```bash
 # on the node
@@ -163,7 +246,7 @@ apt-config dump APT::Periodic::Unattended-Upgrade    # expect: APT::Periodic::Un
 
 (`systemctl status unattended-upgrades` shows active even when the daily job is switched off, so it isn't proof.)
 
-## 11. Name resolution between nodes
+## 13. Name resolution between nodes
 
 Until local DNS exists (Phase 4), add the nodes to `/etc/hosts` on **every** node. The `grep` guard makes it safe to run twice:
 
@@ -177,7 +260,7 @@ EOF
 
 Debian may already have a `127.0.1.1 hl-nodeX` line for the node itself; that's fine.
 
-## 12. Time sync and time zone
+## 14. Time sync and time zone
 
 Both nodes must use the same time zone. The installer picks one from the language you chose (English (US) gives a US zone), so set it explicitly. UTC is the usual choice for servers: no daylight-saving jumps, and Kubernetes logs in UTC anyway.
 
@@ -189,7 +272,7 @@ timedatectl
 
 **Verify:** `Time zone: Etc/UTC` and `System clock synchronized: yes`. If the clock isn't synchronized: `sudo apt install -y systemd-timesyncd`.
 
-## 13. Final check and reboot
+## 15. Final check and reboot
 
 ```bash
 # on the node
@@ -207,41 +290,3 @@ sudo tlp-stat -b | grep -i thresh
 ```
 
 Tick the Phase 1 boxes in the [plan](../plan.md) and go to [03-k3s-install](03-k3s-install.md).
-
----
-
-## Static IP fallback
-
-Only if your router can't do DHCP reservations. Debian's installer uses `ifupdown`, configured in `/etc/network/interfaces`.
-
-```bash
-# on the node, while it still has its DHCP address: ifupdown only applies dns-nameservers with resolvconf installed
-sudo apt install -y resolvconf
-```
-
-```bash
-# on the node, at its console (not over SSH, in case of a typo)
-ip -br link     # get your Ethernet interface name, e.g. enx001122334455
-sudo cp /etc/network/interfaces /etc/network/interfaces.bak
-sudoedit /etc/network/interfaces
-```
-
-Replace the `iface <name> inet dhcp` line for the Ethernet interface with:
-
-```text
-auto enx001122334455
-iface enx001122334455 inet static
-    address 192.168.1.11/24
-    gateway 192.168.1.1
-    dns-nameservers 192.168.1.1
-```
-
-Then `sudo systemctl restart networking` or reboot. Pick an IP outside the router's DHCP pool.
-
-**Verify:**
-
-```bash
-# on the node
-ip -br addr                     # the Ethernet interface shows 192.168.1.11/24
-getent hosts deb.debian.org     # prints an address, so DNS works
-```

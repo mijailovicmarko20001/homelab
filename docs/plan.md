@@ -26,21 +26,22 @@ Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, sk
 ## Phase 0: Repo and prep
 
 - [x] Set up the workstation: pre-commit, gitleaks, Claude Code settings ([runbook 00](runbooks/00-workstation-setup.md))
-- [ ] Create the GitHub repo and push this scaffold
-- [ ] Download the Debian 13 netinst ISO (amd64) and verify its checksum
-- [ ] Write it to the USB stick (Rufus, balenaEtcher or `dd`)
-- [ ] Note each laptop's RAM, CPU and SSD size in the [inventory](hardware-inventory.md), and its serial number in the local inventory file
-- [ ] Plug in each Ethernet adapter and write its MAC address into the local inventory file (it's usually on a label, or visible in the installer later)
-- [ ] Set BIOS options on both laptops (see [runbook 01](runbooks/01-os-install.md#1-bios-settings))
-- [ ] Confirm the network: subnet and gateway (done: `192.168.1.0/24`), router DHCP range (inferred to start at .100; confirmation asked from the provider), adapter MACs (see [Confirm the network](hardware-inventory.md#confirm-the-network))
-- [ ] Decide node IPs and reserve them on the router (see [inventory](hardware-inventory.md#network)). The router is provider-locked: if reservations aren't possible, use static IPs instead and record that in an ADR
+- [x] Create the GitHub repo and push this scaffold
+- [x] Download the Debian 13 netinst ISO (amd64) and verify its checksum
+- [x] Write it to the USB stick (Rufus, balenaEtcher or `dd`)
+- [x] Note each laptop's RAM, CPU and SSD size in the [inventory](hardware-inventory.md), and its serial number in the local inventory file
+- [x] Plug in each Ethernet adapter and write its MAC address into the local inventory file (it's usually on a label, or visible in the installer later)
+- [x] Set BIOS options on both laptops (see [runbook 01](runbooks/01-os-install.md#1-bios-settings))
+- [ ] Confirm the network: subnet and gateway (done: `192.168.1.0/24`), router DHCP range (inferred to start at .100; confirmation asked from the provider), adapter MACs (done, local file) (see [Confirm the network](hardware-inventory.md#confirm-the-network))
+- [x] Decide node IPs: static `.11`/`.12` set on the nodes, because the provider's router is locked ([ADR-0009](decisions/0009-static-node-ips.md))
 
 ## Phase 1: OS install and node prep
 
 Runbooks: [01-os-install](runbooks/01-os-install.md), [02-node-prep](runbooks/02-node-prep.md)
 
-- [ ] Install Debian on `hl-node1` (32 GB), no desktop, SSH server only
-- [ ] Install Debian on `hl-node2` (16 GB)
+- [x] Install Debian on `hl-node1` (32 GB), no desktop, SSH server only
+- [x] Install Debian on `hl-node2` (16 GB)
+- [ ] Static IPs on both nodes ([runbook 02 step 3](runbooks/02-node-prep.md#3-fixed-ip-address))
 - [ ] SSH key login from your workstation; password login disabled
 - [ ] Lid close ignored, laptops run closed
 - [ ] Battery charge capped at ~80% with TLP

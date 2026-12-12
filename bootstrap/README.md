@@ -9,6 +9,7 @@ Files copied onto hosts by hand during Phases 1-2 (see `docs/runbooks/`). Ansibl
 | `host/logind-lid.conf` | `/etc/systemd/logind.conf.d/lid.conf` | runbook 02 |
 | `host/tlp-battery.conf` | `/etc/tlp.d/90-homelab.conf` | runbook 02 |
 | `host/sshd-hardening.conf` | `/etc/ssh/sshd_config.d/10-homelab.conf` | runbook 02 |
+| `host/network-static.tmpl` | `/etc/network/interfaces.d/10-homelab`, after filling in the interface and address | runbook 02 |
 | `k3s/server-config.yaml` | `/etc/rancher/k3s/config.yaml` on hl-node1 | runbook 03 |
 | `k3s/agent-config.yaml` | `/etc/rancher/k3s/config.yaml` on hl-node2 | runbook 03 |
 

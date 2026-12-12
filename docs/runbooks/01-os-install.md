@@ -97,28 +97,18 @@ ip -br link      # note its MAC address
 
 Write both into the local inventory file (they identify the hardware, so they stay out of the public repo).
 
-## 6. Pin the IP (DHCP reservation)
+## 6. The node's IP for now
 
-If you already made the reservation in Phase 0 (see [Confirm the network](../hardware-inventory.md#confirm-the-network)), check that `ip -br addr` shows the reserved IP and skip to step 7.
-
-1. Open your router's admin page.
-2. Find **DHCP reservation** / **Static lease** / **Address reservation** (name varies).
-3. Reserve the IP you chose (e.g. `192.168.1.11` for `hl-node1`) for the Ethernet MAC you just noted. Pick an IP **outside** the router's DHCP pool if the router allows it.
-4. On the node, renew the lease, or simply reboot:
-   ```bash
-   # on the node
-   sudo reboot
-   ```
-5. **Verify** after reboot: `ip -br addr` shows the reserved IP.
-
-If your router can't do reservations, use the [static IP fallback in runbook 02](02-node-prep.md#static-ip-fallback).
+The node has a DHCP address (`192.168.1.10x`) for now, and it can change after a reboot. Runbook 02 step 3 gives it a fixed address (`.11` or `.12`) on the node itself, because the provider's router is locked ([ADR-0009](../decisions/0009-static-node-ips.md)). Use the address from step 5 until then.
 
 ## 7. Verify from your workstation
 
 ```bash
-# on workstation
-ping -c 3 192.168.1.11
-ssh YOUR_USER@192.168.1.11      # the user you created in the installer; password login is fine for now, keys come in runbook 02
+# on workstation, in Terminal.app (replace DHCP_IP with the address from step 5)
+ping -c 3 DHCP_IP
+ssh YOUR_USER@DHCP_IP      # the user you created in the installer; password login is fine for now, keys come in runbook 02
 ```
 
-Done. Repeat for `hl-node2` with hostname `hl-node2` and IP `192.168.1.12`, then go to [02-node-prep](02-node-prep.md).
+`No route to host` while the router answers means macOS is blocking the app: see [runbook 00, step 5](00-workstation-setup.md#5-allow-local-network-access-macos-15).
+
+Done. Repeat for `hl-node2` with hostname `hl-node2`, then go to [02-node-prep](02-node-prep.md).

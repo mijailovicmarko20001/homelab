@@ -1,0 +1,14 @@
+# /etc/network/interfaces.d/10-homelab on each node: static IP (ADR-0009).
+# A template: runbook 02 fills in @IFACE@ and @ADDRESS@ on the node, because the
+# interface name contains the adapter's MAC address and stays out of this public repo.
+
+# Both lines: "auto" lets the boot wait for the network; "allow-hotplug" brings a
+# USB adapter up even if it appears late in the boot.
+auto @IFACE@
+allow-hotplug @IFACE@
+iface @IFACE@ inet static
+    address @ADDRESS@/24
+    gateway 192.168.1.1
+    # Applied only with the resolvconf package installed (runbook 02 installs it).
+    dns-nameservers 192.168.1.1
+    dns-search home.arpa

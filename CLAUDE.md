@@ -14,7 +14,7 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
   - `hl-node1` (32 GB) = k3s server
   - `hl-node2` (16 GB) = k3s agent; reads its join token from `/etc/rancher/k3s/token` on the node (`token-file:`)
   - Bundled `servicelb` and `traefik` are disabled; MetalLB and Traefik are installed by GitOps instead.
-- **Network:** flat home LAN `192.168.1.0/24` (confirmed), gateway `192.168.1.1`, all nodes wired through the switch. Domain suffix `home.arpa`. Node IPs `.11`/`.12` are planned but stay marked "(example)" in the inventory until the DHCP reservations exist.
+- **Network:** flat home LAN `192.168.1.0/24` (confirmed), gateway `192.168.1.1`, all nodes wired through the switch. Domain suffix `home.arpa`. The provider's router is locked, so nodes use static IPs set on the node (`.11`/`.12`, ADR-0009); everything the lab uses stays below `.100`, outside the router's DHCP range.
 - **Workstation:** macOS (zsh, BSD command-line tools). The cluster kubeconfig is `~/.kube/homelab.yaml`, never `~/.kube/config`, because the owner also has other clusters.
 - **Roadmap:** `docs/plan.md` is the only place that records the current phase. Read it before suggesting work.
 

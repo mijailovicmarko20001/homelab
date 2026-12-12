@@ -7,5 +7,5 @@ server: https://192.168.1.11:6443
 # Keeping it out of this file means this file needs no editing and holds no secret.
 token-file: /etc/rancher/k3s/token
 
-# Use the Ethernet IP. Must match the node's DHCP reservation (docs/hardware-inventory.md).
+# Use the Ethernet IP. Must match the node's static IP (ADR-0009, docs/hardware-inventory.md).
 node-ip: 192.168.1.12
