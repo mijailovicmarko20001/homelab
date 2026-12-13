@@ -134,3 +134,10 @@ Your workstation runs macOS, whose command-line tools are the BSD versions, not 
 | Check a SHA-256 sum | `sha256sum -c SUMS` | `shasum -a 256 -c SUMS` | |
 
 Runbook commands marked `# on workstation` are written to work on macOS.
+
+**Perl or `locale` warnings on the nodes** (`Setting locale failed ... LC_CTYPE = "UTF-8"`): macOS Terminal sets `LC_CTYPE=UTF-8`, and SSH passes it to the node, where `UTF-8` alone isn't a valid locale name. It's harmless, but noisy. Turn it off in Terminal: **Settings > Profiles > Advanced**, untick **Set locale environment variables on startup**, then open a new window.
+
+```bash
+# on workstation, in the new window (once runbook 02 step 4 is done): verify
+ssh hl-node1 'locale 2>&1 | grep -c "Cannot set"'      # expect 0
+```

@@ -27,7 +27,7 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 | `docs/decisions/NNNN-title.md` | Decision records. Numbered, never renumbered. |
 | `docs/runbooks/NN-title.md` | Step-by-step procedures, in the order they are run. `00` sets up the workstation. |
 | `docs/journal/` | Dated notes on what actually happened, including what broke. |
-| `bootstrap/` | Host config files, copied onto hosts by hand until Ansible takes over. The source of truth for those files. |
+| `bootstrap/` | Host config files, copied onto hosts until Ansible takes over, and `host/node-prep.sh`, which runs runbook 02's on-node steps (ADR-0010). The source of truth for those files; change the script and the runbook together. |
 | `.claude/` | Claude Code hook, skills and agent for this repo (see below). |
 | `ansible/` | Host automation (Phase 6). |
 | `clusters/homelab/` | GitOps entry point (Phase 3). |

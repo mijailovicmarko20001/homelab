@@ -23,7 +23,7 @@ cp docs/hardware-inventory.local.example.md docs/hardware-inventory.local.md
 | k3s version | | | |
 | Ethernet adapter | Built-in port | USB adapter (the built-in port is unused) | |
 | Serial number, MACs, interface name | local file | local file | local file |
-| IP address | 192.168.1.11 (static, planned) | 192.168.1.12 (static, planned) | 192.168.1.13 (planned) |
+| IP address | 192.168.1.11 (static) | 192.168.1.12 (static) | 192.168.1.13 (planned) |
 | Install date | 2026-12-09 | 2026-12-12 | |
 | BIOS version | N2YET48W (1.37), checked 2026-12-12 | N2YET48W (1.37), checked 2026-12-12 | |
 
@@ -75,7 +75,7 @@ Do this in Phase 0, before installing anything. You don't need the nodes connect
    ```
    Write each MAC into the local inventory file, against the node that adapter will live on.
 4. **Fix the IPs.** Our router is locked, so the nodes set static addresses themselves ([ADR-0009](decisions/0009-static-node-ips.md), runbook 02 step 3). With router access, a DHCP reservation per MAC for the same addresses would also work.
-5. **Update the markers** in this file as values are confirmed: `(static, planned)` becomes plain once a node has its address, and the DHCP range loses "inferred" once the provider confirms it.
+5. **Update the markers** in this file as values are confirmed: `(static, planned)` becomes `(static)` once a node has its address, and the DHCP range loses "inferred" once the provider confirms it.
 
 If your subnet ever turns out to be different, every place that needs changing is listed by:
 

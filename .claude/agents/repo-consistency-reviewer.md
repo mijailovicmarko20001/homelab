@@ -19,6 +19,7 @@ If the caller names files or says "the current change", start from `git status` 
 3. **Single source of truth.**
    - Every file in `bootstrap/` appears in the `bootstrap/README.md` table, and its "Goes to" path matches the path the runbook installs it to.
    - Runbooks install bootstrap files from `~/homelab-bootstrap/` and never retype their contents in a heredoc. Flag any heredoc or inline block whose content duplicates a bootstrap file.
+   - `bootstrap/host/node-prep.sh` does what runbook 02 says, step for step (ADR-0010): same packages, same install paths, same settings, same IPs as the inventory. Flag a step that exists in one but not the other, or that differs.
    - The current phase is stated only in `docs/plan.md`; other files link to it.
 4. **Inventory agreement (rule 4).** Every IP, hostname, MAC and k3s version in the repo matches `docs/hardware-inventory.md`. Grep for `192\.168\.` and `K3S_VERSION` to find them.
 5. **Runbook format (rule 2).** In `docs/runbooks/*.md`:

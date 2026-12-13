@@ -41,14 +41,14 @@ Runbooks: [01-os-install](runbooks/01-os-install.md), [02-node-prep](runbooks/02
 
 - [x] Install Debian on `hl-node1` (32 GB), no desktop, SSH server only
 - [x] Install Debian on `hl-node2` (16 GB)
-- [ ] Static IPs on both nodes ([runbook 02 step 3](runbooks/02-node-prep.md#3-fixed-ip-address))
-- [ ] SSH key login from your workstation; password login disabled
-- [ ] Lid close ignored, laptops run closed
-- [ ] Battery charge capped at ~80% with TLP
-- [ ] `lm-sensors` installed and temperatures look sane
-- [ ] Swap off, Wi-Fi off, Ethernet is the only network
-- [ ] Unattended security updates on
-- [ ] Both nodes ping each other by IP and by hostname
+- [x] Static IPs on both nodes ([runbook 02 step 3](runbooks/02-node-prep.md#3-fixed-ip-address))
+- [x] SSH key login from your workstation; password login disabled
+- [x] Lid close ignored, laptops run closed
+- [x] Battery charge capped at ~80% with TLP
+- [x] `lm-sensors` installed and temperatures look sane
+- [x] Swap off, Wi-Fi off, Ethernet is the only network
+- [x] Unattended security updates on
+- [x] Both nodes ping each other by IP and by hostname
 
 ## Phase 2: k3s by hand
 
@@ -93,7 +93,7 @@ Install each through GitOps, one at a time, and verify before the next.
 
 ## Phase 6: Automate and rebuild
 
-- [ ] Ansible inventory and playbooks reproducing runbooks 02 and 03
+- [ ] Ansible inventory and playbooks reproducing runbooks 02 and 03; delete `bootstrap/host/node-prep.sh` and mark [ADR-0010](decisions/0010-node-prep-script.md) superseded
 - [ ] Wipe `hl-node2`, rebuild it with Ansible, rejoin the cluster
 - [ ] (Optional, braver) Rebuild the whole cluster and restore from Velero
 - [ ] Runbooks updated to say "Ansible does this now" with the manual steps kept as reference

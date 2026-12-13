@@ -1,6 +1,6 @@
 # bootstrap
 
-Files copied onto hosts by hand during Phases 1-2 (see `docs/runbooks/`). Ansible will reuse them in Phase 6.
+Files copied onto hosts during Phases 1-2 (see `docs/runbooks/`), plus `host/node-prep.sh`, which applies them for runbook 02. Ansible takes over in Phase 6.
 
 **These files are the source of truth.** Runbooks copy them onto the nodes; they never retype their contents. To change a host setting, change the file here, commit, and copy it again.
 
@@ -9,6 +9,7 @@ Files copied onto hosts by hand during Phases 1-2 (see `docs/runbooks/`). Ansibl
 | `host/logind-lid.conf` | `/etc/systemd/logind.conf.d/lid.conf` | runbook 02 |
 | `host/tlp-battery.conf` | `/etc/tlp.d/90-homelab.conf` | runbook 02 |
 | `host/sshd-hardening.conf` | `/etc/ssh/sshd_config.d/10-homelab.conf` | runbook 02 |
+| `host/node-prep.sh` | Not installed: run from `~/homelab-bootstrap/` with `sudo bash`; does the on-node steps of runbook 02 ([ADR-0010](../docs/decisions/0010-node-prep-script.md)) | runbook 02 |
 | `host/network-static.tmpl` | `/etc/network/interfaces.d/10-homelab`, after filling in the interface and address | runbook 02 |
 | `k3s/server-config.yaml` | `/etc/rancher/k3s/config.yaml` on hl-node1 | runbook 03 |
 | `k3s/agent-config.yaml` | `/etc/rancher/k3s/config.yaml` on hl-node2 | runbook 03 |

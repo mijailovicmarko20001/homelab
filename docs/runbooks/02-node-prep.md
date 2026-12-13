@@ -1,6 +1,8 @@
 # 02: Prepare a node for Kubernetes
 
-Run on **each** node after [01-os-install](01-os-install.md). Most of it runs over SSH from your workstation; step 3 runs at the node's own keyboard.
+Run on **each** node after [01-os-install](01-os-install.md). All of it runs over SSH from your workstation; you only need the node's keyboard if step 3 goes wrong.
+
+Steps 1, 2 and 4 run on your workstation. The on-node steps (3 and 5-14) are also in a script, [`node-prep.sh`](../../bootstrap/host/node-prep.sh) ([ADR-0010](../decisions/0010-node-prep-script.md)): see [the quick path](#quick-path-the-node-prep-script) after step 2. The steps below stay the spec: they say what the script does, and you can follow them by hand.
 
 Replace `YOUR_USER` with the user you created in the installer. Commands marked `# on workstation` run on your Mac; `# on the node` means the node you are preparing (`hl-node1` or `hl-node2`).
 
@@ -16,29 +18,55 @@ Until step 3, use the node's current DHCP address in place of `DHCP_IP` below.
 ## 1. SSH keys
 
 ```bash
-# on workstation: create a key if you don't have one
-ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519 -C "homelab"
+# on workstation: create a key just for the homelab (once); set a passphrase when asked
+ls ~/.ssh/id_ed25519_homelab.pub || ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_homelab -C "homelab"
 
 # on workstation: copy it to the node
-ssh-copy-id YOUR_USER@DHCP_IP
+ssh-copy-id -i ~/.ssh/id_ed25519_homelab.pub YOUR_USER@DHCP_IP
 
-# on workstation: verify you get in WITHOUT a password prompt
-ssh YOUR_USER@DHCP_IP 'hostname'
+# on workstation: verify you get in with the key
+ssh -i ~/.ssh/id_ed25519_homelab YOUR_USER@DHCP_IP 'hostname'
 ```
 
-**Verify:** the last command prints the node's name without asking for a password.
+**Verify:** the last command prints the node's name. It may ask `Enter passphrase for key ...` (that's your key, fine), but not `YOUR_USER@...'s password:` (that would mean the key wasn't used).
+
+A separate key keeps the lab apart from your other SSH access: you can replace or revoke it without touching anything else. SSH only tries default key names (`id_ed25519` and so on) on its own, so until step 4 sets up `~/.ssh/config`, each command names the key with `-i`.
 
 ## 2. Copy the bootstrap files to the node
 
 ```bash
 # on workstation, from the repo root
-ssh YOUR_USER@DHCP_IP 'rm -rf ~/homelab-bootstrap'
-scp -r bootstrap YOUR_USER@DHCP_IP:homelab-bootstrap
+ssh -i ~/.ssh/id_ed25519_homelab YOUR_USER@DHCP_IP 'rm -rf ~/homelab-bootstrap'
+scp -i ~/.ssh/id_ed25519_homelab -r bootstrap YOUR_USER@DHCP_IP:homelab-bootstrap
 ```
 
-**Verify:** `ssh YOUR_USER@DHCP_IP 'ls ~/homelab-bootstrap/host'` lists the `.conf` files and `network-static.tmpl`. (The quotes matter: without them, `~` would expand to your home folder on the Mac.)
+**Verify:** `ssh -i ~/.ssh/id_ed25519_homelab YOUR_USER@DHCP_IP 'ls ~/homelab-bootstrap/host'` lists the `.conf` files, `network-static.tmpl` and `node-prep.sh`. (The quotes matter: without them, `~` would expand to your home folder on the Mac.)
 
 If you change a file in `bootstrap/` later, commit it and copy the folder again (with `hl-node1` in place of `YOUR_USER@DHCP_IP` once step 4 is done) before re-installing it.
+
+## Quick path: the node-prep script
+
+After steps 1 and 2, one command does steps 3 and 5-14 on the node. Give it the node's name; it looks up the fixed IP (`.11` or `.12`) and refuses to run if the name doesn't match the machine.
+
+The script checks that your user has an SSH key on the node, but not which one. If you did step 1 with another key, run step 1 again so the node has `id_ed25519_homelab`; step 4's SSH config offers only that key.
+
+```bash
+# on workstation: log in (use the DHCP address if step 3 isn't done yet, or hl-node1 after step 4)
+ssh -i ~/.ssh/id_ed25519_homelab YOUR_USER@DHCP_IP
+```
+
+```bash
+# on the node
+sudo bash ~/homelab-bootstrap/host/node-prep.sh hl-node1      # hl-node2 on the other node
+```
+
+Keep the SSH session open until it finishes: a session cut during the package upgrade can leave `apt` half done (rerun the script to finish it).
+
+It is safe to run again: each step checks first and changes only what differs, so it also finishes a node that is halfway through the runbook. Options: `--help`, `--ip` (a new node not yet in the script), `--console-blank` (step 7's optional screen timeout).
+
+**Verify:** the script ends with a check list where every line says `ok`. A `FAILED` line names a setting; the matching step below shows how to do it by hand.
+
+If the script asks you to reboot, do it. After the reboot that applies the fixed IP, run the after-reboot check in step 3 (it is the only test that DNS works), then step 4 on your workstation, and step 15.
 
 ## 3. Fixed IP address
 
@@ -46,7 +74,7 @@ The node gets its permanent address ([ADR-0009](../decisions/0009-static-node-ip
 
 ```bash
 # on workstation
-ssh YOUR_USER@DHCP_IP
+ssh -i ~/.ssh/id_ed25519_homelab YOUR_USER@DHCP_IP
 ```
 
 First install `resolvconf`, which applies the DNS settings from the static config:
@@ -70,7 +98,7 @@ IFACE=$(ip -o route get 192.168.1.1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')
 ```bash
 # on the node
 # keep the installer's original once; a second run won't overwrite it
-sudo cp -n /etc/network/interfaces /etc/network/interfaces.orig
+[ -e /etc/network/interfaces.orig ] || sudo cp /etc/network/interfaces /etc/network/interfaces.orig
 
 sed -e "s/@IFACE@/$IFACE/g" -e "s/@ADDRESS@/$NODE_IP/g" \
   ~/homelab-bootstrap/host/network-static.tmpl | sudo tee /etc/network/interfaces.d/10-homelab >/dev/null
@@ -100,7 +128,7 @@ sudo reboot
 ```bash
 # on workstation, in Terminal.app (192.168.1.12 for hl-node2)
 ping -c 3 192.168.1.11
-ssh YOUR_USER@192.168.1.11 'ip -br addr; ip route | grep default; getent hosts deb.debian.org'
+ssh -i ~/.ssh/id_ed25519_homelab YOUR_USER@192.168.1.11 'ip -br addr; ip route | grep default; getent hosts deb.debian.org'
 ```
 
 Expect: replies to the ping; then the Ethernet interface with `192.168.1.11/24`, `default via 192.168.1.1`, and an address for `deb.debian.org` (so DNS works). SSH asks you to confirm the host again because the address is new; answer `yes`.
@@ -116,19 +144,31 @@ sudo reboot
 
 ## 4. SSH names
 
-Add both nodes to `~/.ssh/config` on your workstation (once), so `ssh hl-node1` just works. The rest of the runbooks rely on these names.
+Add both nodes to `~/.ssh/config` on your workstation (once), so `ssh hl-node1` just works. The rest of the runbooks rely on these names. Do this after step 3 on both nodes, because the names point at the fixed addresses.
 
-```text
-# ~/.ssh/config on workstation
+Replace `YOUR_USER` with the user you created on the nodes in the installer, not your workstation's user. The command adds the block only if it isn't there yet:
+
+```bash
+# on workstation
+mkdir -p ~/.ssh && touch ~/.ssh/config && chmod 600 ~/.ssh/config
+grep -q '^Host hl-node1' ~/.ssh/config && echo "already there, edit ~/.ssh/config by hand" || cat >> ~/.ssh/config <<'EOF'
+
+Host hl-node1 hl-node2
+  User YOUR_USER
+  IdentityFile ~/.ssh/id_ed25519_homelab
+  # offer only this key, not every key you have
+  IdentitiesOnly yes
+  AddKeysToAgent yes
+  # macOS: remember the key's passphrase in the Keychain
+  UseKeychain yes
 Host hl-node1
   HostName 192.168.1.11
-  User YOUR_USER
 Host hl-node2
   HostName 192.168.1.12
-  User YOUR_USER
+EOF
 ```
 
-**Verify:** `ssh hl-node1 hostname` prints `hl-node1` (and `ssh hl-node2 hostname` prints `hl-node2`).
+**Verify:** `ssh hl-node1 hostname` prints `hl-node1` (and `ssh hl-node2 hostname` prints `hl-node2`). If it logs in as the wrong user, an earlier `Host *` block in `~/.ssh/config` sets `User` first (the first value wins); move this block above it.
 
 ## 5. Base packages and updates
 
@@ -248,11 +288,11 @@ apt-config dump APT::Periodic::Unattended-Upgrade    # expect: APT::Periodic::Un
 
 ## 13. Name resolution between nodes
 
-Until local DNS exists (Phase 4), add the nodes to `/etc/hosts` on **every** node. The `grep` guard makes it safe to run twice:
+Until local DNS exists (Phase 4), add the nodes to `/etc/hosts` on **every** node. The `grep` guard makes it safe to run twice. It looks for the IP, not the name, because the installer already put a `127.0.1.1 hl-nodeX.home.arpa` line in:
 
 ```bash
 # on the node
-grep -q 'hl-node2.home.arpa' /etc/hosts || sudo tee -a /etc/hosts >/dev/null <<'EOF'
+grep -q '^192\.168\.1\.12\s' /etc/hosts || sudo tee -a /etc/hosts >/dev/null <<'EOF'
 192.168.1.11 hl-node1.home.arpa hl-node1
 192.168.1.12 hl-node2.home.arpa hl-node2
 EOF
@@ -273,6 +313,8 @@ timedatectl
 **Verify:** `Time zone: Etc/UTC` and `System clock synchronized: yes`. If the clock isn't synchronized: `sudo apt install -y systemd-timesyncd`.
 
 ## 15. Final check and reboot
+
+Skip the reboot if the node has just rebooted (for example after the script).
 
 ```bash
 # on the node
