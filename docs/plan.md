@@ -4,7 +4,7 @@ The roadmap, in phases. Each phase ends in a working, useful state, so it's fine
 
 This file is the only place that records the current phase. Everything else links here.
 
-**Current phase: 0**
+**Current phase: 2**
 
 Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, skills, agents, CI) that isn't tied to a phase.
 
@@ -47,6 +47,7 @@ Runbooks: [01-os-install](runbooks/01-os-install.md), [02-node-prep](runbooks/02
 - [x] Battery charge capped at ~80% with TLP
 - [x] `lm-sensors` installed and temperatures look sane
 - [x] Swap off, Wi-Fi off, Ethernet is the only network
+- [ ] IPv6 off on both nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md), runbook 02 step 11)
 - [x] Unattended security updates on
 - [x] Both nodes ping each other by IP and by hostname
 

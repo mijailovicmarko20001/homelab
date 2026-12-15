@@ -184,6 +184,12 @@ step "Wi-Fi off (runbook 02 step 11)"
 rfkill block wifi
 ok "Wi-Fi blocked (persists across reboots)"
 
+step "IPv6 off (runbook 02 step 11, ADR-0011)"
+# Safe over SSH: the session uses the node's IPv4 address (the ~/.ssh/config names point at it).
+install_conf host/sysctl-ipv6-off.conf /etc/sysctl.d/90-homelab-ipv6-off.conf || true
+sysctl -q -p /etc/sysctl.d/90-homelab-ipv6-off.conf    # applies now; the file applies it at boot
+ok "no IPv6 on the network interfaces (loopback keeps ::1)"
+
 step "Automatic security updates (runbook 02 step 12)"
 if grep -q '"1"' <<<"$(apt-config dump APT::Periodic::Unattended-Upgrade)"; then
   ok "already on"
@@ -238,6 +244,7 @@ check "lid close ignored"           "grep -qx 'HandleLidSwitch=ignore' /etc/syst
 check "battery charges 75-80%"      "grep -qx 75 /sys/class/power_supply/BAT0/charge_control_start_threshold && grep -qx 80 /sys/class/power_supply/BAT0/charge_control_end_threshold"
 check "no swap in use"              "[ -z \"\$(swapon --show)\" ]"
 check "Wi-Fi blocked"               "rfkill list wifi | grep 'Soft blocked: yes'"
+check "no public IPv6 address"      "[ -z \"\$(ip -6 addr show scope global)\" ]"
 check "security updates on"         "apt-config dump APT::Periodic::Unattended-Upgrade | grep '\"1\"'"
 check "node names in /etc/hosts"    hosts_ok
 check "time zone UTC"               "[ \"\$(timedatectl show -p Timezone --value)\" = Etc/UTC ]"

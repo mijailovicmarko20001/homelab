@@ -49,7 +49,7 @@ sudo systemctl status k3s --no-pager
 sudo k3s kubectl get nodes -o wide
 ```
 
-`hl-node1` should be `Ready` within a minute, with `INTERNAL-IP` = `192.168.1.11` and roles `control-plane,etcd,master`.
+`hl-node1` should be `Ready` within a minute, with `INTERNAL-IP` = `192.168.1.11` and roles that include `control-plane` and `etcd` (some versions also show `master`).
 
 Then check that no Traefik or svclb pods are running:
 
@@ -67,7 +67,7 @@ You should see `coredns`, `local-path-provisioner` and `metrics-server`, and not
 sudo cat /var/lib/rancher/k3s/server/node-token
 ```
 
-Copy it to the clipboard. **Do not paste it into the repo, a commit, or a chat.** (If it ever does end up in a file Claude writes or in a commit, the gitleaks hooks block it; see [ADR-0007](../decisions/0007-secret-scanning.md).)
+Copy it to the clipboard. **Do not paste it into the repo, a commit, or a chat**, and leave this command's output out when you paste terminal output to Claude. (If it ever does end up in a file Claude writes or in a commit, the gitleaks hooks block it; see [ADR-0007](../decisions/0007-secret-scanning.md).)
 
 ## 5. Agent on hl-node2
 
@@ -90,6 +90,13 @@ sudo stat -c '%a %U %s bytes' /etc/rancher/k3s/token
 
 Expect `600 root` and roughly 100-110 bytes. `0 bytes` means the paste didn't save.
 
+Then clear the token from your Mac's clipboard:
+
+```bash
+# on workstation
+pbcopy < /dev/null
+```
+
 Then install the agent:
 
 ```bash
@@ -107,7 +114,7 @@ sudo systemctl status k3s-agent --no-pager
 sudo k3s kubectl get nodes -o wide
 ```
 
-Both nodes `Ready`. If `hl-node2` doesn't appear, check `sudo journalctl -u k3s-agent -f` on it; the usual causes are a wrong token, a wrong server IP, or the clocks being out of sync.
+Both nodes `Ready`, `hl-node2` with `INTERNAL-IP` = `192.168.1.12`. If `hl-node2` doesn't appear, check `sudo journalctl -u k3s-agent -f` on it; the usual causes are a wrong token, a wrong server IP, or the clocks being out of sync.
 
 Optional, so it shows a role in `kubectl get nodes`:
 
@@ -160,7 +167,7 @@ The kubeconfig is a full admin credential. It lives outside the repo; `.gitignor
 ```bash
 # on workstation, with KUBECONFIG set as above
 kubectl create deployment hello --image=nginx:1.28 --replicas=2
-kubectl get pods -o wide            # expect one pod on each node
+kubectl get pods -o wide            # usually one pod on each node (the scheduler spreads them, but doesn't promise)
 kubectl port-forward deploy/hello 8080:80
 ```
 
@@ -178,10 +185,10 @@ Reboot each node one at a time and confirm it rejoins on its own:
 ```bash
 # on workstation
 ssh -t hl-node2 sudo reboot
-kubectl get nodes -w        # hl-node2 goes NotReady, then Ready again
+kubectl get nodes -w        # hl-node2 goes NotReady (after ~40 s), then Ready again; Ctrl-C to stop
 ```
 
-Then the same for `hl-node1` (the API is unavailable while it reboots; that's expected with one server).
+Then the same for `hl-node1`. The API is unavailable while it reboots (expected with one server), so the watch disconnects: run `kubectl get nodes` again once the node is back.
 
 ## 9. Record it
 

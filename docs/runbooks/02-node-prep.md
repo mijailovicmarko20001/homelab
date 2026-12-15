@@ -259,9 +259,9 @@ sudo sed -i '/\sswap\s/ s/^/#/' /etc/fstab
 
 **Verify:** `free -h` shows `Swap: 0B`.
 
-## 11. Wi-Fi off
+## 11. Wi-Fi and IPv6 off
 
-So the node never accidentally uses Wi-Fi for cluster traffic.
+Wi-Fi off, so the node never accidentally uses Wi-Fi for cluster traffic:
 
 ```bash
 # on the node
@@ -269,6 +269,16 @@ sudo rfkill block wifi
 ```
 
 This persists across reboots. **Verify:** `ip -br addr` shows no IP on any `wlp...` interface.
+
+IPv6 off, because the router gives each node a public IPv6 address that may be reachable from the internet, and the cluster is IPv4-only ([ADR-0011](../decisions/0011-ipv6-off-on-nodes.md)). Do this over the node's IPv4 address (`ssh hl-node1` uses it), not over IPv6:
+
+```bash
+# on the node
+sudo install -m 644 ~/homelab-bootstrap/host/sysctl-ipv6-off.conf /etc/sysctl.d/90-homelab-ipv6-off.conf
+sudo sysctl -q -p /etc/sysctl.d/90-homelab-ipv6-off.conf
+```
+
+**Verify:** `ip -6 addr show scope global` prints nothing. (`::1` on `lo` stays; it never leaves the machine.)
 
 ## 12. Automatic security updates
 

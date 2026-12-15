@@ -42,6 +42,7 @@ Tip: the interface name for a USB adapter often looks like `enx001122334455` (th
 | Node IP range (reserved) | e.g. .11-.19 |
 | MetalLB pool (Phase 4) | .30-.49 (planned): below .100, so it's safe whichever way the DHCP range ends |
 | kube-vip API VIP (Phase 8) | e.g. .10 |
+| IPv6 | The router hands out public IPv6 addresses; off on the nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md)) |
 | DNS domain | `home.arpa` |
 | Switch | TP-Link TL-SG105, unmanaged, 5x 1 GbE |
 | Cables | Cat5e |
