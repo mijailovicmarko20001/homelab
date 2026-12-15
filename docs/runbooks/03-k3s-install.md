@@ -185,7 +185,7 @@ Reboot each node one at a time and confirm it rejoins on its own:
 ```bash
 # on workstation
 ssh -t hl-node2 sudo reboot
-kubectl get nodes -w        # hl-node2 goes NotReady (after ~40 s), then Ready again; Ctrl-C to stop
+kubectl get nodes -w        # hl-node2 goes NotReady (within about a minute), then Ready again; Ctrl-C to stop
 ```
 
 Then the same for `hl-node1`. The API is unavailable while it reboots (expected with one server), so the watch disconnects: run `kubectl get nodes` again once the node is back.

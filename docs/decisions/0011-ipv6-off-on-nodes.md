@@ -19,6 +19,8 @@ The addresses can't be found by scanning (the range is huge), but they leak: eve
 
 Option 3: `bootstrap/host/sysctl-ipv6-off.conf` turns IPv6 off on every network interface (loopback keeps `::1`), installed in runbook 02 step 11 and by `node-prep.sh`.
 
+A sysctl, not the `ipv6.disable=1` kernel parameter: the parameter removes the IPv6 stack completely, which breaks `ip6tables` (used by kube-proxy and the k3s network policy controller) and programs that expect `::1`. The sysctl keeps the stack loaded and only removes the addresses.
+
 ## Consequences
 
 - The nodes are only reachable through IPv4, behind the router's NAT, like any other home device.

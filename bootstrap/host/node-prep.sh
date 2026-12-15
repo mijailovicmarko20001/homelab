@@ -46,6 +46,12 @@ install_conf() {
   changed "installed $dest"
 }
 
+# The three IPv6 settings from sysctl-ipv6-off.conf (all, default, lo); "1 1 0 " means applied.
+ipv6_values() {
+  sysctl -n net.ipv6.conf.all.disable_ipv6 net.ipv6.conf.default.disable_ipv6 \
+    net.ipv6.conf.lo.disable_ipv6 | tr '\n' ' '
+}
+
 # --- Arguments and safety checks -------------------------------------------------------
 
 NODE="" IP="" CONSOLE_BLANK=0
@@ -185,10 +191,17 @@ rfkill block wifi
 ok "Wi-Fi blocked (persists across reboots)"
 
 step "IPv6 off (runbook 02 step 11, ADR-0011)"
-# Safe over SSH: the session uses the node's IPv4 address (the ~/.ssh/config names point at it).
-install_conf host/sysctl-ipv6-off.conf /etc/sysctl.d/90-homelab-ipv6-off.conf || true
-sysctl -q -p /etc/sysctl.d/90-homelab-ipv6-off.conf    # applies now; the file applies it at boot
-ok "no IPv6 on the network interfaces (loopback keeps ::1)"
+# This cuts SSH sessions that use IPv6 (IPv4 ones are untouched); the ~/.ssh/config names use IPv4.
+v6_ssh=$(ss -Htn6 state established '( sport = :22 )' | grep -v '\[::1\]' || true)
+[[ -z "$v6_ssh" ]] || die "an SSH session uses IPv6, which this step would cut; reconnect over IPv4 (ssh hl-node1) and run again"
+if install_conf host/sysctl-ipv6-off.conf /etc/sysctl.d/90-homelab-ipv6-off.conf \
+    || [[ "$(ipv6_values)" != "1 1 0 " ]]; then
+  # Applies it now; at boot the file applies it before the network comes up.
+  sysctl -q -p /etc/sysctl.d/90-homelab-ipv6-off.conf || die "sysctl rejected 90-homelab-ipv6-off.conf"
+  changed "IPv6 off on the network interfaces (loopback keeps ::1)"
+else
+  ok "IPv6 already off"
+fi
 
 step "Automatic security updates (runbook 02 step 12)"
 if grep -q '"1"' <<<"$(apt-config dump APT::Periodic::Unattended-Upgrade)"; then
@@ -236,6 +249,13 @@ hosts_ok() {
     grep -qE "^${NODE_IPS[$n]//./\\.}\s.*\s$n(\s|$)" /etc/hosts || return 1
   done
 }
+# Checks the setting, the file for the next boot, and that no global address is left.
+# shellcheck disable=SC2329  # called through check's eval
+ipv6_off_ok() {
+  [[ "$(ipv6_values)" == "1 1 0 " ]] \
+    && cmp -s "$BOOTSTRAP/host/sysctl-ipv6-off.conf" /etc/sysctl.d/90-homelab-ipv6-off.conf \
+    && [[ -z "$(ip -6 addr show scope global)" ]]
+}
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else printf '   FAILED: %s\n' "$1"; FAILED=1; fi; }
 FAILED=0
 check "fixed IP configured ($IP)"   "grep -q 'address $IP/24' $NET_CONF"
@@ -244,7 +264,7 @@ check "lid close ignored"           "grep -qx 'HandleLidSwitch=ignore' /etc/syst
 check "battery charges 75-80%"      "grep -qx 75 /sys/class/power_supply/BAT0/charge_control_start_threshold && grep -qx 80 /sys/class/power_supply/BAT0/charge_control_end_threshold"
 check "no swap in use"              "[ -z \"\$(swapon --show)\" ]"
 check "Wi-Fi blocked"               "rfkill list wifi | grep 'Soft blocked: yes'"
-check "no public IPv6 address"      "[ -z \"\$(ip -6 addr show scope global)\" ]"
+check "IPv6 off (lo keeps ::1)"     ipv6_off_ok
 check "security updates on"         "apt-config dump APT::Periodic::Unattended-Upgrade | grep '\"1\"'"
 check "node names in /etc/hosts"    hosts_ok
 check "time zone UTC"               "[ \"\$(timedatectl show -p Timezone --value)\" = Etc/UTC ]"

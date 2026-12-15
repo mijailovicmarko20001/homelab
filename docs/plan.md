@@ -32,7 +32,7 @@ Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, sk
 - [x] Note each laptop's RAM, CPU and SSD size in the [inventory](hardware-inventory.md), and its serial number in the local inventory file
 - [x] Plug in each Ethernet adapter and write its MAC address into the local inventory file (it's usually on a label, or visible in the installer later)
 - [x] Set BIOS options on both laptops (see [runbook 01](runbooks/01-os-install.md#1-bios-settings))
-- [ ] Confirm the network: subnet and gateway (done: `192.168.1.0/24`), router DHCP range (inferred to start at .100; confirmation asked from the provider), adapter MACs (done, local file) (see [Confirm the network](hardware-inventory.md#confirm-the-network))
+- [ ] Confirm the network: subnet and gateway (done: `192.168.1.0/24`), router DHCP range (inferred to start at .100; confirmation asked from the provider), adapter MACs (done, local file) (see [Confirm the network](hardware-inventory.md#confirm-the-network)). Only the provider's answer is missing; it doesn't block later phases.
 - [x] Decide node IPs: static `.11`/`.12` set on the nodes, because the provider's router is locked ([ADR-0009](decisions/0009-static-node-ips.md))
 
 ## Phase 1: OS install and node prep

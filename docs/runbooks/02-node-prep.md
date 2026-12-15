@@ -274,11 +274,19 @@ IPv6 off, because the router gives each node a public IPv6 address that may be r
 
 ```bash
 # on the node
-sudo install -m 644 ~/homelab-bootstrap/host/sysctl-ipv6-off.conf /etc/sysctl.d/90-homelab-ipv6-off.conf
+sudo install -D -m 644 ~/homelab-bootstrap/host/sysctl-ipv6-off.conf /etc/sysctl.d/90-homelab-ipv6-off.conf
 sudo sysctl -q -p /etc/sysctl.d/90-homelab-ipv6-off.conf
 ```
 
-**Verify:** `ip -6 addr show scope global` prints nothing. (`::1` on `lo` stays; it never leaves the machine.)
+**Verify:**
+
+```bash
+# on the node
+sysctl net.ipv6.conf.all.disable_ipv6 net.ipv6.conf.default.disable_ipv6 net.ipv6.conf.lo.disable_ipv6
+ip -6 addr show scope global
+```
+
+Expect `= 1`, `= 1`, `= 0`, and nothing from the second command. (`::1` on `lo` stays; it never leaves the machine.) Step 15 checks it again after a reboot.
 
 ## 12. Automatic security updates
 
@@ -339,6 +347,7 @@ ping -c 3 hl-node2      # from hl-node1 (and vice versa)
 free -h                 # no swap
 sensors                 # sane temps
 sudo tlp-stat -b | grep -i thresh
+ip -6 addr              # only lo, with ::1 (IPv6 stayed off through the boot)
 ```
 
 Tick the Phase 1 boxes in the [plan](../plan.md) and go to [03-k3s-install](03-k3s-install.md).
