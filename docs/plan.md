@@ -4,7 +4,7 @@ The roadmap, in phases. Each phase ends in a working, useful state, so it's fine
 
 This file is the only place that records the current phase. Everything else links here.
 
-**Current phase: 2**
+**Current phase: 3**
 
 Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, skills, agents, CI) that isn't tied to a phase.
 
@@ -64,7 +64,7 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 
 ## Phase 3: GitOps
 
-- [ ] Choose Argo CD or Flux and record it in a decision ([ADR-0005](decisions/0005-gitops-tool.md), open)
+- [x] Choose Argo CD or Flux and record it in a decision ([ADR-0005](decisions/0005-gitops-tool.md): Argo CD)
 - [ ] Bootstrap it pointing at `clusters/homelab/`
 - [ ] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
 - [ ] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it
@@ -137,7 +137,6 @@ Not tied to a phase; do these when they help. Order matters within the track.
 
 ## Open questions
 
-- GitOps tool: Argo CD (nice UI, easy to learn) vs Flux (lighter, very Git-native)
 - Secrets: Sealed Secrets (simplest) vs SOPS+age (works outside the cluster too)
 - Domain: buy one for real TLS certs, or stay on `home.arpa` with an internal CA
 - Backup target for Velero: what off-cluster storage is available

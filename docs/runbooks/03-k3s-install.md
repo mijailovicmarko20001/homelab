@@ -6,16 +6,15 @@ Why these settings: [ADR-0002](../decisions/0002-k3s-embedded-etcd.md) (embedded
 
 The k3s config files come from [bootstrap/k3s/](../../bootstrap/k3s/) and are installed unchanged. The join token never goes into a file in this repo.
 
-## 1. Pick a k3s version
+## 1. Set the k3s version
 
-Check the current stable release at <https://github.com/k3s-io/k3s/releases> (or `curl -sI https://update.k3s.io/v1-release/channels/stable | grep -i location`, which redirects to the current stable tag). Use the **same version on every node** and write it into the [inventory](../hardware-inventory.md).
+The cluster runs `v1.37.3+k3s1` (installed 2026-12-15 and 2026-12-17, recorded in the [inventory](../hardware-inventory.md)). Every node must run the **same version**, so a node that joins or is rebuilt later uses this one too. Change it only when upgrading the whole cluster (see "Upgrading k3s" at the end); for a new cluster, check the current stable release at <https://github.com/k3s-io/k3s/releases> (or `curl -sI https://update.k3s.io/v1-release/channels/stable | grep -i location`).
 
-kubectl on your workstation (step 6) must be within one minor version of k3s. Homebrew installs the newest kubectl, so the current k3s stable is normally the right pick; `kubectl version --client` shows what you have.
+kubectl on your workstation (step 6) must be within one minor version of k3s; `kubectl version --client` shows what you have (`brew upgrade kubernetes-cli` updates it).
 
 ```bash
-# on each node, in every new SSH session: replace vX.Y.Z with the release you picked
-# (Homebrew's kubectl was 1.37 on 2026-12-09, so pick a v1.36.x-v1.38.x k3s release)
-export K3S_VERSION="vX.Y.Z+k3s1"
+# on each node, in every new SSH session
+export K3S_VERSION="v1.37.3+k3s1"    # must match the inventory
 ```
 
 The install commands below stop with an error if `K3S_VERSION` isn't set, instead of quietly installing whatever is newest.
@@ -67,7 +66,7 @@ You should see `coredns`, `local-path-provisioner` and `metrics-server`, and not
 sudo cat /var/lib/rancher/k3s/server/node-token
 ```
 
-Copy it to the clipboard. **Do not paste it into the repo, a commit, or a chat**, and leave this command's output out when you paste terminal output to Claude. (If it ever does end up in a file Claude writes or in a commit, the gitleaks hooks block it; see [ADR-0007](../decisions/0007-secret-scanning.md).)
+Copy it to the clipboard. **Do not paste it into the repo, a commit, or a chat**, and leave this command's output out when you paste terminal output to Claude. Once copied, run `clear` so the token doesn't stay on screen. (If it ever does end up in a file Claude writes or in a commit, the gitleaks hooks block it; see [ADR-0007](../decisions/0007-secret-scanning.md).)
 
 ## 5. Agent on hl-node2
 
@@ -126,14 +125,12 @@ sudo k3s kubectl get nodes -o wide
 
 Both nodes `Ready`, `hl-node2` with `INTERNAL-IP` = `192.168.1.12`. If `hl-node2` doesn't appear, check `sudo journalctl -u k3s-agent -f` on it; the usual causes are a wrong token, a wrong server IP, or the clocks being out of sync.
 
-Optional, so it shows a role in `kubectl get nodes`:
+Optional, so it shows a role in `kubectl get nodes`. Run `kubectl` on `hl-node1` only: an agent has no API server, so on `hl-node2` it fails with `connection to the server localhost:8080 was refused`.
 
 ```bash
 # on hl-node1
 sudo k3s kubectl label node hl-node2 node-role.kubernetes.io/worker=worker
 ```
-
-Run `kubectl` on `hl-node1` only: an agent has no API server, so on `hl-node2` it fails with `connection to the server localhost:8080 was refused`.
 
 ## 6. kubectl on your workstation
 
@@ -159,13 +156,13 @@ The kubeconfig goes in its **own file**, `~/.kube/homelab.yaml`, so it never ove
    sed -i.bak -e 's/127\.0\.0\.1/192.168.1.11/' -e 's/: default$/: homelab/' ~/.kube/homelab.yaml
    rm ~/.kube/homelab.yaml.bak
    ```
-4. Add a `klab` alias, which runs `kubectl` against this file and nothing else. Plain `kubectl` keeps using `~/.kube/config` and your other clusters, so a lab command can't land on the wrong cluster by accident (an `export KUBECONFIG=...` only lasts for one window).
+4. Add a `klab` alias, which runs `kubectl` against this file and nothing else. `klab` always talks to the lab, and plain `kubectl` keeps using `~/.kube/config` and your other clusters. (An `export KUBECONFIG=...` only lasts for one window, and a `kubectl` typed out of habit in another window goes to the wrong cluster.)
    ```bash
    # on workstation
    grep -q 'alias klab=' ~/.zshrc 2>/dev/null || echo "alias klab='KUBECONFIG=\$HOME/.kube/homelab.yaml kubectl'" >> ~/.zshrc
-   source ~/.zshrc
+   source ~/.zshrc     # loads it in this window; new windows get it from ~/.zshrc
    ```
-   Claude Code already uses this file inside this repo ([runbook 00](00-workstation-setup.md#4-claude-code-settings-for-this-repo)).
+   Claude Code uses `~/.kube/homelab.yaml` too, with plain `kubectl`: `.claude/settings.local.json` sets `KUBECONFIG` for it ([runbook 00](00-workstation-setup.md#4-claude-code-settings-for-this-repo)).
 5. **Verify:**
    ```bash
    # on workstation
@@ -180,6 +177,7 @@ The kubeconfig is a full admin credential. It lives outside the repo; `.gitignor
 ```bash
 # on workstation
 klab create deployment hello --image=nginx:1.28 --replicas=2
+klab rollout status deployment/hello --timeout=120s   # wait until both pods run (the image download takes a moment)
 klab get pods -o wide            # usually one pod on each node (the scheduler spreads them, but doesn't promise)
 klab port-forward deploy/hello 8080:80
 ```

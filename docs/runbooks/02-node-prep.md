@@ -286,7 +286,7 @@ cat /proc/sys/net/ipv6/conf/{all,default,lo}/disable_ipv6    # all, default, lo
 ip -6 addr show scope global
 ```
 
-Expect `1`, `1`, `0`, and nothing from the second command. (Reading `/proc` works without `sudo`; `sysctl` is in `/usr/sbin`, which only root has on its PATH.) (`::1` on `lo` stays; it never leaves the machine.) Step 15 checks it again after a reboot.
+Expect `1`, `1`, `0`, and nothing from the second command; `::1` on `lo` stays, because it never leaves the machine. Reading `/proc` works without `sudo`, unlike `sysctl`, which is in `/usr/sbin` and only on root's PATH. Step 15 checks it again after a reboot.
 
 ## 12. Automatic security updates
 
