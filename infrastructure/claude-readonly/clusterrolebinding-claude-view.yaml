@@ -1,0 +1,14 @@
+# The built-in `view` role in every namespace: read pods, logs, deployments, services, events...
+# By design it can't read Secrets, and it can't change anything.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: claude-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: claude
+    namespace: claude-readonly

@@ -10,5 +10,6 @@ New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of a
 | 01 | [Install Debian on a node](01-os-install.md) | 1 |
 | 02 | [Prepare a node for Kubernetes](02-node-prep.md) | 1 |
 | 03 | [Install k3s by hand](03-k3s-install.md) | 2 |
+| 04 | [Read-only cluster access for Claude](04-claude-readonly-access.md) | 3 |
 
-Next ones (to write as we get there): 04 GitOps bootstrap, 05 MetalLB, 06 Traefik + cert-manager, ...
+Next ones (to write as we get there): 05 Argo CD bootstrap, 06 MetalLB, 07 Traefik + cert-manager, ...

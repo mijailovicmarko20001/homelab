@@ -1,6 +1,6 @@
 {
   "env": {
-    "KUBECONFIG": "/Users/YOUR_USER/.kube/homelab.yaml"
+    "KUBECONFIG": "/Users/YOUR_USER/.kube/homelab-claude.yaml"
   },
   "permissions": {
     "allow": [
@@ -12,6 +12,8 @@
       "Bash(kubectl explain *)",
       "Bash(kubectl api-resources *)",
       "Bash(kubectl version *)",
+      "Bash(kubectl auth whoami*)",
+      "Bash(kubectl auth can-i *)",
       "Bash(kubectl config current-context)",
       "Bash(kubectl config get-contexts *)",
       "Bash(gitleaks *)",
@@ -36,9 +38,10 @@
       "Bash(helm uninstall *)"
     ],
     "deny": [
-      "Bash(kubectl get secret*)",
-      "Bash(kubectl * get secret*)",
-      "Bash(kubectl config view --raw *)",
+      "Bash(*kubectl*secret*)",
+      "Bash(*kubectl*--raw*)",
+      "Bash(*klab*)",
+      "Bash(*.kube/homelab.yaml*)",
       "Read(~/.kube/**)",
       "Read(~/.ssh/id_*)",
       "Read(**/node-token)",

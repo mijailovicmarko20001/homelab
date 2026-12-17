@@ -162,7 +162,7 @@ The kubeconfig goes in its **own file**, `~/.kube/homelab.yaml`, so it never ove
    grep -q 'alias klab=' ~/.zshrc 2>/dev/null || echo "alias klab='KUBECONFIG=\$HOME/.kube/homelab.yaml kubectl'" >> ~/.zshrc
    source ~/.zshrc     # loads it in this window; new windows get it from ~/.zshrc
    ```
-   Claude Code uses `~/.kube/homelab.yaml` too, with plain `kubectl`: `.claude/settings.local.json` sets `KUBECONFIG` for it ([runbook 00](00-workstation-setup.md#4-claude-code-settings-for-this-repo)).
+   Claude Code doesn't use this file: its settings point `KUBECONFIG` at its own read-only kubeconfig, which [runbook 04](04-claude-readonly-access.md) creates (until then, Claude's `kubectl` reaches no cluster). See also ([runbook 00](00-workstation-setup.md#4-claude-code-settings-for-this-repo)).
 5. **Verify:**
    ```bash
    # on workstation

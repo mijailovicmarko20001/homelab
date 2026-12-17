@@ -48,7 +48,7 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 │   └── k3s/                  # k3s config.yaml for server and agent
 ├── ansible/                  # Phase 6: host automation (empty for now)
 ├── clusters/homelab/         # Phase 3: GitOps entry point for the cluster
-├── infrastructure/           # Phase 4-5: platform components (MetalLB, cert-manager, ...)
+├── infrastructure/           # Phase 3-5: platform components (MetalLB, cert-manager, ...)
 └── apps/                     # Phase 7: self-hosted apps (Vaultwarden, Jellyfin, ...)
 ```
 

@@ -1,0 +1,12 @@
+# Read-only cluster identity for Claude Code (ADR-0012, runbook 04).
+# Apply with `kubectl apply -k`: kustomize creates the ServiceAccount before its token Secret,
+# which matters because Kubernetes deletes a token Secret whose ServiceAccount doesn't exist.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace-claude-readonly.yaml
+  - serviceaccount-claude.yaml
+  - secret-claude-token.yaml
+  - clusterrole-claude-cluster-read.yaml
+  - clusterrolebinding-claude-view.yaml
+  - clusterrolebinding-claude-cluster-read.yaml

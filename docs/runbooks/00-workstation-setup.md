@@ -64,7 +64,7 @@ Two settings files live in `.claude/`:
 | File | In Git? | What it does |
 | --- | --- | --- |
 | `.claude/settings.json` | yes | Runs `.claude/hooks/scan-secrets.sh` before every Claude Write or Edit, and blocks it if gitleaks finds a secret. (Files written by shell commands are caught later, by the git hook.) |
-| `.claude/settings.local.json` | no (ignored) | Your own permissions: read-only `kubectl` runs without asking, changes to the cluster always ask, reading kubeconfigs and keys is denied. Also points `KUBECONFIG` at the homelab cluster so Claude never talks to another cluster from this repo. |
+| `.claude/settings.local.json` | no (ignored) | Your own permissions: read-only `kubectl` runs without asking, changes to the cluster always ask, reading kubeconfigs and keys is denied. Also points `KUBECONFIG` at the homelab cluster so Claude never talks to another cluster from this repo; from [runbook 04](04-claude-readonly-access.md) on, at Claude's own read-only kubeconfig. |
 
 On a fresh clone, create the local file from the template and put your macOS user name into the path:
 

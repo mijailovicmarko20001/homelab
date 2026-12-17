@@ -28,6 +28,6 @@ Finish [runbook 03](../runbooks/03-k3s-install.md): join `hl-node2`, use the clu
 
 ## Follow-ups
 
-- [ ] Confirm on `hl-node1`: `/etc/rancher/k3s/config.yaml` matches `server-config.yaml`, and `/etc/rancher/k3s/token` is gone
-- [ ] Decide on deny rules for `klab` in the Claude settings (the alias gets around the `kubectl` deny rules)
+- [x] Confirm on `hl-node1`: `/etc/rancher/k3s/config.yaml` matches `server-config.yaml`, and `/etc/rancher/k3s/token` is gone (checked 2026-12-18)
+- [x] Deny rules for `klab` in the Claude settings (done 2026-12-18: `klab` is denied for Claude, and the secret rules match anywhere in a `kubectl` command)
 - [ ] Phase 3: install Argo CD

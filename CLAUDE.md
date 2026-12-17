@@ -15,7 +15,7 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
   - `hl-node2` (16 GB) = k3s agent; reads its join token from `/etc/rancher/k3s/token` on the node (`token-file:`)
   - Bundled `servicelb` and `traefik` are disabled; MetalLB and Traefik are installed by GitOps instead.
 - **Network:** flat home LAN `192.168.1.0/24` (confirmed), gateway `192.168.1.1`, all nodes wired through the switch. Domain suffix `home.arpa`. The provider's router is locked, so nodes use static IPs set on the node (`.11`/`.12`, ADR-0009); everything the lab uses stays below `.100`, outside the router's DHCP range. IPv6 is off on the nodes (ADR-0011): the cluster is IPv4-only.
-- **Workstation:** macOS (zsh, BSD command-line tools). The cluster kubeconfig is `~/.kube/homelab.yaml`, never `~/.kube/config`, because the owner also has other clusters.
+- **Workstation:** macOS (zsh, BSD command-line tools). The cluster kubeconfig is `~/.kube/homelab.yaml`, never `~/.kube/config`, because the owner also has other clusters. The owner uses a `klab` alias for it (`KUBECONFIG=$HOME/.kube/homelab.yaml kubectl`); Claude uses plain `kubectl` with its own read-only kubeconfig, `~/.kube/homelab-claude.yaml` (ADR-0012, runbook 04): the API server refuses it Secrets and any change.
 - **Roadmap:** `docs/plan.md` is the only place that records the current phase. Read it before suggesting work.
 
 ## Where things live
@@ -56,8 +56,9 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 - **Local settings** (`.claude/settings.local.json`, git-ignored; template in `.claude/settings.local.example.json`):
   - read-only `kubectl` runs without asking;
   - cluster changes (`apply`, `delete`, `helm install`, ...) always ask, and move to deny in Phase 3;
-  - reading kubeconfigs, SSH keys and `.env` files is denied;
-  - `KUBECONFIG` points at the homelab cluster.
+  - reading kubeconfigs, SSH keys and `.env` files is denied, and so is any `kubectl` command that mentions secrets or `--raw`, wherever it appears in the command (env prefix, flags first);
+  - `klab` and any command naming the admin kubeconfig (`~/.kube/homelab.yaml`) are denied for Claude, so it can't step around those rules or its read-only identity: use plain `kubectl`;
+  - `KUBECONFIG` points at Claude's read-only kubeconfig for the homelab (`~/.kube/homelab-claude.yaml`, runbook 04), never the admin one.
 - **Skills:** `/new-adr` for decision records, `/new-runbook` for runbooks. Use them instead of hand-rolling either.
 - **Agent:** `repo-consistency-reviewer` is a read-only check for drift between runbooks, bootstrap files, inventory and plan. Run it before committing changes to docs or bootstrap files, and when closing a phase.
 - **CI agents:** how agents fit into CI/CD is an open decision (ADR-0008). Don't build CI workflows before it is decided.
@@ -79,9 +80,8 @@ pre-commit run --all-files                     # every commit check, on every fi
 gitleaks dir . --config .gitleaks.toml         # scan the working tree for secrets
 
 # On the workstation, once the kubeconfig is copied (docs/runbooks/03-k3s-install.md)
-export KUBECONFIG=~/.kube/homelab.yaml
-kubectl get nodes -o wide
-kubectl get pods -A
+klab get nodes -o wide             # the owner's alias; Claude runs plain kubectl here instead
+klab get pods -A
 
 # On a node
 sudo systemctl status k3s          # server

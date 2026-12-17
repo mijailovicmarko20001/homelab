@@ -65,6 +65,7 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 ## Phase 3: GitOps
 
 - [x] Choose Argo CD or Flux and record it in a decision ([ADR-0005](decisions/0005-gitops-tool.md): Argo CD)
+- [x] Read-only cluster identity for Claude, so the API server refuses it Secrets and changes ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md), [runbook 04](runbooks/04-claude-readonly-access.md))
 - [ ] Bootstrap it pointing at `clusters/homelab/`
 - [ ] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
 - [ ] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it

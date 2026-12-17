@@ -123,6 +123,7 @@ These addresses exist only inside the cluster. Flannel connects them across the 
 | Cluster state | etcd on hl-node1, `/var/lib/rancher/k3s/server/db/` | snapshots in `db/snapshots/` (every 12 h, keeps 5); still on the same disk until Phase 5 backups |
 | Join token | hl-node1 `/var/lib/rancher/k3s/server/node-token`; hl-node2 `/etc/rancher/k3s/token` (600, root) | never in this repo ([ADR-0007](decisions/0007-secret-scanning.md)) |
 | Admin kubeconfig | hl-node1 `/etc/rancher/k3s/k3s.yaml`; Mac `~/.kube/homelab.yaml` | full admin rights; never in this repo |
+| Claude's kubeconfig | Mac `~/.kube/homelab-claude.yaml` | read-only, no Secrets ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)); token revocable by deleting its Secret |
 | SSH key | Mac `~/.ssh/id_ed25519_homelab` (passphrase in the Keychain) | the nodes accept only this key |
 | Volumes | `local-path-provisioner`: a folder on the node's own disk | no replication until Longhorn (Phase 4) |
 | Everything else | this repo | host files, configs, runbooks, decisions |
@@ -132,7 +133,7 @@ These addresses exist only inside the cluster. Flannel connects them across the 
 The Mac is where everything is driven from: SSH to the nodes, `klab` for the cluster, and Git for this repo.
 
 - **Commit checks** ([ADR-0007](decisions/0007-secret-scanning.md)): `pre-commit` runs gitleaks (secrets), yamllint and file hygiene on every commit. A Claude Code hook also scans every file Claude writes before it reaches disk.
-- **Claude Code** reads the cluster with plain `kubectl`; its project-local settings point `KUBECONFIG` at the lab, allow read-only commands, ask before changes, and deny reading secrets and credentials.
+- **Claude Code** reads the cluster with plain `kubectl` and its own read-only identity ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)): the API server refuses it Secrets and any change. Its project-local permission rules are a second layer: read-only commands run, changes ask, and anything touching secrets or credentials is denied.
 - **The repo is public**, so private details (serials, MAC addresses, the router and provider) stay in the git-ignored `hardware-inventory.local.md`.
 
 ## Weak spots (known, accepted for now)
