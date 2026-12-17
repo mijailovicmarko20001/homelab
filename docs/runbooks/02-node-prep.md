@@ -282,11 +282,11 @@ sudo sysctl -q -p /etc/sysctl.d/90-homelab-ipv6-off.conf
 
 ```bash
 # on the node
-sysctl net.ipv6.conf.all.disable_ipv6 net.ipv6.conf.default.disable_ipv6 net.ipv6.conf.lo.disable_ipv6
+cat /proc/sys/net/ipv6/conf/{all,default,lo}/disable_ipv6    # all, default, lo
 ip -6 addr show scope global
 ```
 
-Expect `= 1`, `= 1`, `= 0`, and nothing from the second command. (`::1` on `lo` stays; it never leaves the machine.) Step 15 checks it again after a reboot.
+Expect `1`, `1`, `0`, and nothing from the second command. (Reading `/proc` works without `sudo`; `sysctl` is in `/usr/sbin`, which only root has on its PATH.) (`::1` on `lo` stays; it never leaves the machine.) Step 15 checks it again after a reboot.
 
 ## 12. Automatic security updates
 

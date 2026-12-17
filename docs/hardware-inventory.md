@@ -20,7 +20,7 @@ cp docs/hardware-inventory.local.example.md docs/hardware-inventory.local.md
 | Role (now) | k3s server | k3s agent | - |
 | Role (Phase 8) | k3s server | k3s server | k3s server |
 | OS | Debian 13 | Debian 13 | Debian 13 |
-| k3s version | | | |
+| k3s version | v1.37.3+k3s1 (installed 2026-12-15) | v1.37.3+k3s1 (installed 2026-12-17) | |
 | Ethernet adapter | Built-in port | USB adapter (the built-in port is unused) | |
 | Serial number, MACs, interface name | local file | local file | local file |
 | IP address | 192.168.1.11 (static) | 192.168.1.12 (static) | 192.168.1.13 (planned) |

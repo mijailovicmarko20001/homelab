@@ -47,7 +47,7 @@ Runbooks: [01-os-install](runbooks/01-os-install.md), [02-node-prep](runbooks/02
 - [x] Battery charge capped at ~80% with TLP
 - [x] `lm-sensors` installed and temperatures look sane
 - [x] Swap off, Wi-Fi off, Ethernet is the only network
-- [ ] IPv6 off on both nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md), runbook 02 step 11)
+- [x] IPv6 off on both nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md), runbook 02 step 11)
 - [x] Unattended security updates on
 - [x] Both nodes ping each other by IP and by hostname
 
@@ -55,12 +55,12 @@ Runbooks: [01-os-install](runbooks/01-os-install.md), [02-node-prep](runbooks/02
 
 Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 
-- [ ] Install k3s server on `hl-node1` with `bootstrap/k3s/server-config.yaml` (embedded etcd, servicelb and traefik disabled)
-- [ ] Join `hl-node2` as agent with `bootstrap/k3s/agent-config.yaml`
-- [ ] Copy kubeconfig to your workstation, `kubectl get nodes` works
-- [ ] Record the installed k3s version in the inventory
-- [ ] Smoke test: deploy nginx, `kubectl port-forward`, see the page
-- [ ] Try a reboot of each node and check the cluster comes back by itself
+- [x] Install k3s server on `hl-node1` with `bootstrap/k3s/server-config.yaml` (embedded etcd, servicelb and traefik disabled)
+- [x] Join `hl-node2` as agent with `bootstrap/k3s/agent-config.yaml`
+- [x] Copy kubeconfig to your workstation, `kubectl get nodes` works
+- [x] Record the installed k3s version in the inventory
+- [x] Smoke test: deploy nginx, `kubectl port-forward`, see the page
+- [x] Try a reboot of each node and check the cluster comes back by itself
 
 ## Phase 3: GitOps
 

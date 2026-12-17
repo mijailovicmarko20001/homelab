@@ -58,7 +58,7 @@ Then check that no Traefik or svclb pods are running:
 sudo k3s kubectl get pods -A
 ```
 
-You should see `coredns`, `local-path-provisioner` and `metrics-server`, and nothing named `traefik` or `svclb`.
+You should see `coredns`, `local-path-provisioner` and `metrics-server`, and nothing named `traefik` or `svclb`. A `helm-install-gateway-api-crd` pod in `Completed` is fine: newer k3s versions install the Gateway API resource definitions with a one-time job (seen with v1.37.3+k3s1).
 
 ## 4. Get the join token
 
@@ -73,12 +73,22 @@ Copy it to the clipboard. **Do not paste it into the repo, a commit, or a chat**
 
 The token goes in its own root-only file; the config from the repo points at it with `token-file:`, so the config needs no editing.
 
+Check the prompt says `hl-node2` first: these commands on `hl-node1` would replace the server's config with the agent's.
+
 ```bash
 # on hl-node2
 sudo install -d -m 755 /etc/rancher/k3s
 sudo install -m 600 /dev/null /etc/rancher/k3s/token     # create an empty, root-only file
-sudoedit /etc/rancher/k3s/token                          # paste the token, save, quit
 sudo install -m 644 ~/homelab-bootstrap/k3s/agent-config.yaml /etc/rancher/k3s/config.yaml
+```
+
+Then write the token into the file without an editor: `read -s` takes the paste without showing it or saving it in the shell history.
+
+```bash
+# on hl-node2
+sudo -v                         # enter your password now, so sudo doesn't interrupt the paste
+read -rs TOKEN                  # paste the token (nothing shows), then press Enter
+printf '%s\n' "$TOKEN" | sudo tee /etc/rancher/k3s/token >/dev/null; unset TOKEN
 ```
 
 **Verify** the token file before installing:
@@ -123,6 +133,8 @@ Optional, so it shows a role in `kubectl get nodes`:
 sudo k3s kubectl label node hl-node2 node-role.kubernetes.io/worker=worker
 ```
 
+Run `kubectl` on `hl-node1` only: an agent has no API server, so on `hl-node2` it fails with `connection to the server localhost:8080 was refused`.
+
 ## 6. kubectl on your workstation
 
 The kubeconfig goes in its **own file**, `~/.kube/homelab.yaml`, so it never overwrites `~/.kube/config` and whatever other clusters (work, cloud) live there.
@@ -147,17 +159,18 @@ The kubeconfig goes in its **own file**, `~/.kube/homelab.yaml`, so it never ove
    sed -i.bak -e 's/127\.0\.0\.1/192.168.1.11/' -e 's/: default$/: homelab/' ~/.kube/homelab.yaml
    rm ~/.kube/homelab.yaml.bak
    ```
-4. Use it in the terminal you work on the lab from:
+4. Add a `klab` alias, which runs `kubectl` against this file and nothing else. Plain `kubectl` keeps using `~/.kube/config` and your other clusters, so a lab command can't land on the wrong cluster by accident (an `export KUBECONFIG=...` only lasts for one window).
    ```bash
    # on workstation
-   export KUBECONFIG=~/.kube/homelab.yaml
+   grep -q 'alias klab=' ~/.zshrc 2>/dev/null || echo "alias klab='KUBECONFIG=\$HOME/.kube/homelab.yaml kubectl'" >> ~/.zshrc
+   source ~/.zshrc
    ```
-   Or add `alias klab='KUBECONFIG=~/.kube/homelab.yaml kubectl'` to `~/.zshrc` and use `klab get nodes`. Claude Code already uses this file inside this repo ([runbook 00](00-workstation-setup.md#4-claude-code-settings-for-this-repo)).
+   Claude Code already uses this file inside this repo ([runbook 00](00-workstation-setup.md#4-claude-code-settings-for-this-repo)).
 5. **Verify:**
    ```bash
    # on workstation
-   kubectl config current-context      # homelab
-   kubectl get nodes -o wide           # both nodes Ready
+   klab config current-context      # homelab
+   klab get nodes -o wide           # both nodes Ready
    ```
 
 The kubeconfig is a full admin credential. It lives outside the repo; `.gitignore` blocks the usual kubeconfig file names and gitleaks blocks its contents.
@@ -165,17 +178,17 @@ The kubeconfig is a full admin credential. It lives outside the repo; `.gitignor
 ## 7. Smoke test
 
 ```bash
-# on workstation, with KUBECONFIG set as above
-kubectl create deployment hello --image=nginx:1.28 --replicas=2
-kubectl get pods -o wide            # usually one pod on each node (the scheduler spreads them, but doesn't promise)
-kubectl port-forward deploy/hello 8080:80
+# on workstation
+klab create deployment hello --image=nginx:1.28 --replicas=2
+klab get pods -o wide            # usually one pod on each node (the scheduler spreads them, but doesn't promise)
+klab port-forward deploy/hello 8080:80
 ```
 
 Open <http://localhost:8080>. You should see the nginx welcome page. `port-forward` keeps running until you press Ctrl-C; do that, then clean up:
 
 ```bash
 # on workstation
-kubectl delete deployment hello
+klab delete deployment hello
 ```
 
 ## 8. Reboot test
@@ -185,10 +198,10 @@ Reboot each node one at a time and confirm it rejoins on its own:
 ```bash
 # on workstation
 ssh -t hl-node2 sudo reboot
-kubectl get nodes -w        # hl-node2 goes NotReady (within about a minute), then Ready again; Ctrl-C to stop
+klab get nodes -w        # hl-node2 goes NotReady (within about a minute), then Ready again; Ctrl-C to stop
 ```
 
-Then the same for `hl-node1`. The API is unavailable while it reboots (expected with one server), so the watch disconnects: run `kubectl get nodes` again once the node is back.
+Then the same for `hl-node1`. The API is unavailable while it reboots (expected with one server), so the watch disconnects: run `klab get nodes` again once the node is back.
 
 ## 9. Record it
 
