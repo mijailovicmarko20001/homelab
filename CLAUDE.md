@@ -23,6 +23,7 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 | Path | Contents |
 | --- | --- |
 | `docs/plan.md` | Phased roadmap, the current phase, and the repo tooling track. Tick checkboxes as work is done. |
+| `docs/architecture.md` | How the lab works end to end (network, nodes, cluster, where credentials live). Update it when a phase changes the picture. |
 | `docs/hardware-inventory.md` | Specs, IPs, BIOS settings, roles, how to confirm the network. Private details (serials, MACs, router) live in the git-ignored `hardware-inventory.local.md`. |
 | `docs/decisions/NNNN-title.md` | Decision records. Numbered, never renumbered. |
 | `docs/runbooks/NN-title.md` | Step-by-step procedures, in the order they are run. `00` sets up the workstation. |

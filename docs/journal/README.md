@@ -42,3 +42,8 @@ Newest first.
 
 | Date | Topic |
 | --- | --- |
+| [2026-12-17](2026-12-17-k3s-agent-and-smoke-test.md) | k3s agent, kubectl on the Mac, smoke test |
+| [2026-12-15](2026-12-15-ipv6-off-and-k3s-server.md) | IPv6 off, and the k3s server |
+| [2026-12-14](2026-12-14-node-prep-script.md) | Node prep, and a script for it |
+| [2026-12-12](2026-12-12-static-ips-and-ssh.md) | Static IPs and SSH setup |
+| [2026-12-09](2026-12-09-network-and-first-install.md) | Network check and first Debian install |

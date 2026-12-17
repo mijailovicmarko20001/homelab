@@ -1,0 +1,143 @@
+# Architecture
+
+How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (end of Phase 2); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
+
+Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives).
+
+## The big picture
+
+```mermaid
+flowchart LR
+  internet((Internet))
+  router["Provider router<br/>192.168.1.1<br/>DHCP .100+, NAT, DNS<br/>(locked)"]
+  switch["Switch<br/>5x 1 GbE, unmanaged"]
+  mac["Workstation (Mac)<br/>repo, klab, SSH key<br/>DHCP address"]
+  n1["hl-node1<br/>192.168.1.11<br/>k3s server"]
+  n2["hl-node2<br/>192.168.1.12<br/>k3s agent"]
+  github[(GitHub<br/>this repo)]
+
+  internet --- router
+  router --- switch
+  router -. Wi-Fi .- mac
+  switch --- n1
+  switch --- n2
+  mac -. "git push" .-> github
+  mac -. "SSH :22" .-> n1
+  mac -. "SSH :22" .-> n2
+  mac -. "kubectl (klab) :6443" .-> n1
+  n2 -. "joins the cluster :6443" .-> n1
+```
+
+Solid lines are cables and the dotted line is the Mac's Wi-Fi. The dotted arrows are connections, not wires: they all travel over the same home network, through the router and the switch.
+
+- **One flat home network**, `192.168.1.0/24`. The router belongs to the provider and its admin page is locked, so nothing can be configured there.
+- **The nodes set their own fixed IPs** (`.11`, `.12`), below the router's DHCP range ([ADR-0009](decisions/0009-static-node-ips.md)).
+- **IPv4 only.** The router hands out public IPv6 addresses, so IPv6 is switched off on the nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md)). From the internet, the nodes are hidden behind the router's NAT like any other home device.
+- **Nothing in the lab is reachable from outside the home network**, and nothing listens for the internet. That changes only if remote access is added (Phase 7, Tailscale).
+
+Addresses reserved for later, all below `.100`: `.10` for the API's virtual IP (Phase 8), `.13`-`.19` for more nodes, `.30`-`.49` for MetalLB (Phase 4). The [inventory](hardware-inventory.md) is the source of truth for every address.
+
+## The nodes (host layer)
+
+Both nodes are ThinkPad T14s laptops running headless Debian 13, set up by [runbook 02](runbooks/02-node-prep.md) and [`node-prep.sh`](../bootstrap/host/node-prep.sh) ([ADR-0010](decisions/0010-node-prep-script.md)). Each setting comes from a file in [`bootstrap/host/`](../bootstrap/host/):
+
+| Setting | Why |
+| --- | --- |
+| Static IPv4 on the Ethernet port, DNS from the router | k3s and the kubeconfig hard-code the server address |
+| SSH with keys only, no root login | password SSH is the easiest way in |
+| Lid close ignored, battery charges 75-80% | laptops run closed and plugged in 24/7 ([ADR-0006](decisions/0006-laptop-power-and-lid.md)) |
+| Swap off | the kubelet expects no swap |
+| Wi-Fi and IPv6 off | Ethernet and IPv4 are the only network paths |
+| Unattended security updates, UTC, time sync | patched without effort; same clock on every node (etcd and TLS care) |
+| Both nodes in `/etc/hosts` | they find each other by name until there's local DNS (Phase 4) |
+
+The battery doubles as a UPS for short power cuts, and the BIOS powers a node on when AC returns.
+
+## The cluster
+
+```mermaid
+flowchart LR
+  subgraph n2["hl-node2: k3s agent (one process: k3s agent)"]
+    direction TB
+    k2["kubelet + containerd"]
+    f2["flannel"]
+    p2["your pods"]
+    p2 <--- k2
+  end
+  subgraph n1["hl-node1: k3s server (one process: k3s server)"]
+    direction TB
+    api["API server :6443"]
+    etcd[("etcd<br/>cluster state")]
+    sched["scheduler +<br/>controller manager"]
+    k1["kubelet + containerd"]
+    f1["flannel"]
+    p1["pods: coredns,<br/>local-path-provisioner,<br/>metrics-server"]
+    api <--> etcd
+    sched <--> api
+    k1 <--> api
+    k1 --> p1
+  end
+  k2 -- "token + TLS :6443" --> api
+  f2 <-- "VXLAN (UDP 8472):<br/>pod-to-pod traffic" --> f1
+```
+
+k3s packs the usual Kubernetes components into one binary per node.
+
+- **hl-node1 (server)** runs the control plane: the API server (the only thing anyone talks to), the scheduler and controllers, and **etcd**, the database holding the cluster's whole state. It also runs pods like any other node.
+- **hl-node2 (agent)** only runs pods. It joined the cluster with a token and talks to the API server for everything.
+- **etcd is embedded** (`cluster-init`), so a later move to three servers is a join, not a migration ([ADR-0002](decisions/0002-k3s-embedded-etcd.md)). With one server, etcd has no redundancy: snapshots every 12 h are the safety net.
+- **Not installed on purpose:** k3s's own load balancer (servicelb) and ingress (Traefik). MetalLB and Traefik come through GitOps in Phase 4 ([ADR-0003](decisions/0003-disable-bundled-lb-and-ingress.md)). Until then, apps are reached with `kubectl port-forward`.
+- **Version:** k3s `v1.37.3+k3s1` on both nodes, configured from [`bootstrap/k3s/`](../bootstrap/k3s/).
+
+Networking inside the cluster uses k3s defaults:
+
+| Range | What gets addresses from it |
+| --- | --- |
+| `10.42.0.0/16` | pods; each node gets its own `/24` slice |
+| `10.43.0.0/16` | services (stable virtual IPs in front of pods); cluster DNS is `10.43.0.10` |
+
+These addresses exist only inside the cluster. Flannel connects them across the two nodes by wrapping pod traffic in VXLAN packets between `.11` and `.12`.
+
+## What happens when you run a command
+
+**`klab get nodes`** (reading):
+
+1. `klab` is `kubectl` with `KUBECONFIG=~/.kube/homelab.yaml`. That file holds the API address (`https://192.168.1.11:6443`) and an admin client certificate.
+2. The API server checks the certificate, reads the nodes from etcd, and answers.
+
+**`klab create deployment hello --image=nginx:1.28 --replicas=2`** (changing):
+
+1. The API server stores the Deployment in etcd.
+2. Controllers turn it into a ReplicaSet and two Pod objects.
+3. The scheduler picks a node for each pod (usually one per node).
+4. The kubelet on each chosen node sees its pod, has containerd pull the image from the internet, and starts it. The pod gets an IP from that node's `10.42.x.0/24`.
+
+**`klab port-forward deploy/hello 8080:80`**: `kubectl` opens a tunnel from `localhost:8080` on your Mac, through the API server, to the kubelet, into one pod. It lasts until Ctrl-C.
+
+**A reboot:** k3s starts from systemd on boot. The agent reconnects to the server by itself, and pods on the rebooted node are restarted. While hl-node1 is down, the API is unavailable (pods already running on hl-node2 keep running, but nothing can be changed).
+
+## Where state and credentials live
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Cluster state | etcd on hl-node1, `/var/lib/rancher/k3s/server/db/` | snapshots in `db/snapshots/` (every 12 h, keeps 5); still on the same disk until Phase 5 backups |
+| Join token | hl-node1 `/var/lib/rancher/k3s/server/node-token`; hl-node2 `/etc/rancher/k3s/token` (600, root) | never in this repo ([ADR-0007](decisions/0007-secret-scanning.md)) |
+| Admin kubeconfig | hl-node1 `/etc/rancher/k3s/k3s.yaml`; Mac `~/.kube/homelab.yaml` | full admin rights; never in this repo |
+| SSH key | Mac `~/.ssh/id_ed25519_homelab` (passphrase in the Keychain) | the nodes accept only this key |
+| Volumes | `local-path-provisioner`: a folder on the node's own disk | no replication until Longhorn (Phase 4) |
+| Everything else | this repo | host files, configs, runbooks, decisions |
+
+## The workstation and the repo
+
+The Mac is where everything is driven from: SSH to the nodes, `klab` for the cluster, and Git for this repo.
+
+- **Commit checks** ([ADR-0007](decisions/0007-secret-scanning.md)): `pre-commit` runs gitleaks (secrets), yamllint and file hygiene on every commit. A Claude Code hook also scans every file Claude writes before it reaches disk.
+- **Claude Code** reads the cluster with plain `kubectl`; its project-local settings point `KUBECONFIG` at the lab, allow read-only commands, ask before changes, and deny reading secrets and credentials.
+- **The repo is public**, so private details (serials, MAC addresses, the router and provider) stay in the git-ignored `hardware-inventory.local.md`.
+
+## Weak spots (known, accepted for now)
+
+- **hl-node1 is a single point of failure.** If it's down, the cluster can't be changed and etcd has no copy elsewhere. Phase 8 (a third node, three servers, a virtual IP) fixes this.
+- **Pod data lives on one node's disk.** A pod with a volume can't move to the other node, and the data dies with the disk. Longhorn (Phase 4) and Velero backups (Phase 5) fix this.
+- **No LoadBalancer IPs or ingress yet**, so apps are only reachable with `port-forward`. Phase 4 fixes this.
+- **Changes are made by hand** (`kubectl`). Phase 3 (Argo CD) makes Git the only way in.

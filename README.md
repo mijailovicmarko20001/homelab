@@ -9,6 +9,7 @@ The point of this repo is that the whole lab can be rebuilt from it: every host 
 | If you want to... | Read |
 | --- | --- |
 | Set up your computer to work on this repo (do this first) | [docs/runbooks/00-workstation-setup.md](docs/runbooks/00-workstation-setup.md) |
+| Understand how the lab works, end to end | [docs/architecture.md](docs/architecture.md) |
 | See the overall roadmap and what phase we're in | [docs/plan.md](docs/plan.md) |
 | Know which machine is which (IPs, MACs, specs) | [docs/hardware-inventory.md](docs/hardware-inventory.md) |
 | Understand why something is the way it is | [docs/decisions/](docs/decisions/) |
@@ -36,13 +37,14 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 │   ├── skills/               # /new-adr, /new-runbook
 │   └── agents/               # repo-consistency-reviewer
 ├── docs/
+│   ├── architecture.md       # How the lab works end to end: network, nodes, cluster, credentials
 │   ├── plan.md               # Phased roadmap with checklists (the current phase lives here)
 │   ├── hardware-inventory.md # Every device: specs, MACs, IPs, roles
 │   ├── decisions/            # Decision log (one short ADR per decision)
 │   ├── runbooks/             # Step-by-step, copy-pasteable procedures
 │   └── journal/              # Dated notes on what actually happened
 ├── bootstrap/                # Files copied onto hosts by hand (the source of truth for host config)
-│   ├── host/                 # logind (lid), TLP (battery), sshd hardening
+│   ├── host/                 # node-prep.sh, static IP, sshd, lid, battery, IPv6 off
 │   └── k3s/                  # k3s config.yaml for server and agent
 ├── ansible/                  # Phase 6: host automation (empty for now)
 ├── clusters/homelab/         # Phase 3: GitOps entry point for the cluster
