@@ -1,0 +1,25 @@
+# Claude Code's read-only identity (ADR-0012). Already created by hand in runbook 04;
+# Argo CD adopts it on the first sync and keeps it as Git says from then on.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: claude-readonly
+  namespace: argocd
+  annotations:
+    # Sync waves order the children: infrastructure (-1) before apps (0). The root app waits for
+    # each wave to be Healthy (health check in infrastructure/argocd/values.yaml).
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: infrastructure/claude-readonly
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      # No pruning (and no finalizer above): deleting a file, or this Application, by mistake
+      # must not revoke Claude's access silently.
+      prune: false
+      selfHeal: true

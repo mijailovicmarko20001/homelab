@@ -29,4 +29,4 @@ Before installing Argo CD, make sure Claude Code can read the cluster but can't 
 ## Follow-ups
 
 - [x] Claude's settings also deny shell commands that name the admin kubeconfig (`~/.kube/homelab.yaml`); `kubectl auth whoami` and `can-i` run without asking
-- [ ] Runbook 05: let the `view` role read Argo CD's Applications, so Claude can see sync status
+- [ ] Runbook 05: let the `view` role read Argo CD's Applications, so Claude can see sync status (written into the Argo CD values as `createAggregateRoles: true`; tick once runbook 05 step 4 passes)

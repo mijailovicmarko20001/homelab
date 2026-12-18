@@ -86,6 +86,8 @@ klab -n claude-readonly delete secret claude-token
 klab apply -k infrastructure/claude-readonly
 ```
 
+Once Argo CD manages the identity ([runbook 05](05-argocd-bootstrap.md)), skip the `apply`: Argo CD recreates the deleted Secret by itself within seconds (self-heal), with a new token.
+
 **Verify:** the old file now gets `Unauthorized` (`kubectl --kubeconfig=$HOME/.kube/homelab-claude.yaml get nodes`) until step 2 rebuilds it.
 
 ## 5. Record it

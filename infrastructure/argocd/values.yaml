@@ -1,0 +1,74 @@
+# Helm values for Argo CD (ADR-0005), installed by runbook 05:
+#   chart argo-cd 10.20.12 from https://argoproj.github.io/argo-helm (Argo CD v3.6.6)
+# Lean on purpose: one replica of everything, no SSO, no notifications.
+# Every component has requests (what the scheduler reserves) and limits (CLAUDE.md rule 7).
+
+# Extend the built-in view/edit/admin roles to Argo CD's resources (Applications, AppProjects),
+# so Claude's read-only identity (ADR-0012) can see sync status.
+createAggregateRoles: true
+
+configs:
+  params:
+    # One small cluster: fewer parallel workers than the defaults.
+    controller.status.processors: 10
+    controller.operation.processors: 5
+  cm:
+    # Git is checked every 120 s plus up to 60 s jitter (chart default, written out so it's visible).
+    timeout.reconciliation: 120s
+    # Give child Applications a health status, so the root app's sync waves wait for an earlier
+    # wave to be Healthy, not just created (e.g. MetalLB before Traefik in Phase 4).
+    # Script from the Argo CD docs (upgrading 1.7 -> 1.8, where this check was turned off by default).
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil then
+        if obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+          if obj.status.health.message ~= nil then
+            hs.message = obj.status.health.message
+          end
+        end
+      end
+      return hs
+
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 768Mi}
+
+server:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+repoServer:
+  # Renders manifests (plain YAML, kustomize, Helm); the busiest part during a sync.
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+applicationSet:
+  # Kept for later (one Application per folder, generated); small when idle.
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+
+redis:
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+
+redisSecretInit:
+  # One-time job that creates Redis's password Secret at install.
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 100m, memory: 64Mi}
+
+# Single sign-on (Dex): not needed, the lab has one user (the built-in admin).
+dex:
+  enabled: false
+
+# Notifications (Slack, email, ...): nothing to notify yet.
+notifications:
+  enabled: false

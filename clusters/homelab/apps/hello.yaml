@@ -1,0 +1,26 @@
+# The smoke-test app from runbook 03, now deployed from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hello
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: apps/hello
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: hello
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # One namespace per app (CLAUDE.md conventions); Argo CD creates it.
+      - CreateNamespace=true

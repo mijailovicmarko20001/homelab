@@ -11,5 +11,6 @@ New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of a
 | 02 | [Prepare a node for Kubernetes](02-node-prep.md) | 1 |
 | 03 | [Install k3s by hand](03-k3s-install.md) | 2 |
 | 04 | [Read-only cluster access for Claude](04-claude-readonly-access.md) | 3 |
+| 05 | [Bootstrap Argo CD](05-argocd-bootstrap.md) | 3 |
 
-Next ones (to write as we get there): 05 Argo CD bootstrap, 06 MetalLB, 07 Traefik + cert-manager, ...
+Next ones (to write as we get there): 06 MetalLB, 07 Traefik + cert-manager, ...

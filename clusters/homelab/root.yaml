@@ -1,0 +1,27 @@
+# The root Application ("app of apps"), applied once by hand in runbook 05.
+# It syncs clusters/homelab/apps/, where each file is an Application for one component.
+# To add a component: add its folder under infrastructure/ or apps/, add an Application file
+# in clusters/homelab/apps/, commit and push. Argo CD does the rest.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  # Deleting this Application deletes the child Applications too, and what they manage, except
+  # claude-readonly's objects (that child has no finalizer, on purpose).
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: clusters/homelab/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      # Remove from the cluster what was removed from Git, and undo changes made by hand.
+      prune: true
+      selfHeal: true

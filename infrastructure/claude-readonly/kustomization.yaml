@@ -1,6 +1,7 @@
 # Read-only cluster identity for Claude Code (ADR-0012, runbook 04).
-# Apply with `kubectl apply -k`: kustomize creates the ServiceAccount before its token Secret,
-# which matters because Kubernetes deletes a token Secret whose ServiceAccount doesn't exist.
+# Applied by Argo CD since runbook 05. By hand (runbook 04), only with `kubectl apply -k`:
+# kustomize creates the ServiceAccount before its token Secret, which matters because
+# Kubernetes deletes a token Secret whose ServiceAccount doesn't exist.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
