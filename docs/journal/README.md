@@ -42,6 +42,7 @@ Newest first.
 
 | Date | Topic |
 | --- | --- |
+| [2026-12-18](2026-12-18-argocd-bootstrap.md) | Argo CD bootstrap |
 | [2026-12-18](2026-12-18-claude-readonly-identity.md) | A read-only cluster identity for Claude |
 | [2026-12-17](2026-12-17-k3s-agent-and-smoke-test.md) | k3s agent, kubectl on the Mac, smoke test |
 | [2026-12-15](2026-12-15-ipv6-off-and-k3s-server.md) | IPv6 off, and the k3s server |

@@ -66,9 +66,9 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 
 - [x] Choose Argo CD or Flux and record it in a decision ([ADR-0005](decisions/0005-gitops-tool.md): Argo CD)
 - [x] Read-only cluster identity for Claude, so the API server refuses it Secrets and changes ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md), [runbook 04](runbooks/04-claude-readonly-access.md))
-- [ ] Bootstrap it pointing at `clusters/homelab/` ([runbook 05](runbooks/05-argocd-bootstrap.md))
-- [ ] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
-- [ ] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it
+- [x] Bootstrap it pointing at `clusters/homelab/` ([runbook 05](runbooks/05-argocd-bootstrap.md))
+- [x] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
+- [x] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it
 - [ ] From now on: no `kubectl apply` by hand except for debugging
 - [ ] Enforce that for Claude too: move the mutating `kubectl`/`helm` rules from `ask` to `deny` in `.claude/settings.local.json` (and the `.example` template)
 - [ ] Add `kubeconform` (manifest schema checks) to `.pre-commit-config.yaml`

@@ -1,6 +1,6 @@
 # Architecture
 
-How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (end of Phase 2); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
+How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (Phase 3: Argo CD deploys from Git); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
 
 Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives).
 
@@ -26,9 +26,10 @@ flowchart LR
   mac -. "SSH :22" .-> n2
   mac -. "kubectl (klab) :6443" .-> n1
   n2 -. "joins the cluster :6443" .-> n1
+  n2 -. "Argo CD reads the repo :443" .-> github
 ```
 
-Solid lines are cables and the dotted line is the Mac's Wi-Fi. The dotted arrows are connections, not wires: they all travel over the same home network, through the router and the switch.
+Solid lines are cables and the dotted line is the Mac's Wi-Fi. The dotted arrows are connections, not wires: they all travel over the same home network, through the router and the switch. (Argo CD's pods happen to run on hl-node2 today; Kubernetes can move them to either node.)
 
 - **One flat home network**, `192.168.1.0/24`. The router belongs to the provider and its admin page is locked, so nothing can be configured there.
 - **The nodes set their own fixed IPs** (`.11`, `.12`), below the router's DHCP range ([ADR-0009](decisions/0009-static-node-ips.md)).
@@ -98,6 +99,34 @@ Networking inside the cluster uses k3s defaults:
 
 These addresses exist only inside the cluster. Flannel connects them across the two nodes by wrapping pod traffic in VXLAN packets between `.11` and `.12`.
 
+## GitOps: how changes reach the cluster
+
+Since Phase 3, Git is the way in: Argo CD runs inside the cluster, watches this repo on GitHub, and makes the cluster match it ([ADR-0005](decisions/0005-gitops-tool.md), [runbook 05](runbooks/05-argocd-bootstrap.md)).
+
+```mermaid
+flowchart LR
+  mac["Workstation (Mac)"]
+  github[(GitHub<br/>main branch)]
+  subgraph argocd["Argo CD (namespace argocd)"]
+    direction TB
+    repo["repo server<br/>reads and renders manifests"]
+    ctrl["application controller<br/>compares and syncs"]
+    ui["server: UI and API<br/>(port-forward :8080)"]
+  end
+  api["Kubernetes API server"]
+  mac -- "git push" --> github
+  repo -- "polls every 2-3 min" --> github
+  repo --> ctrl
+  ctrl -- "applies changes,<br/>undoes edits by hand" --> api
+  mac -. "klab port-forward" .-> ui
+```
+
+- **Argo CD itself** is installed once by hand with Helm, from [`infrastructure/argocd/values.yaml`](../infrastructure/argocd/values.yaml) (chart 10.20.12, Argo CD v3.6.6). It doesn't manage itself yet. It uses about 300 MB of RAM in total.
+- **The root Application** ([`clusters/homelab/root.yaml`](../clusters/homelab/root.yaml)) is the only thing applied by hand. It points at [`clusters/homelab/apps/`](../clusters/homelab/apps/), where each file is an Application for one folder of the repo ("app of apps").
+- **The children today:** `claude-readonly` (from `infrastructure/claude-readonly/`, sync wave -1) and `hello` (from `apps/hello/`, wave 0). A wave starts only when the one before it is Healthy.
+- **Auto-sync with prune and self-heal:** what's removed from Git is removed from the cluster, and a change made by hand is undone within seconds. `claude-readonly` is the exception: it is never pruned, so a mistake in Git can't cut off Claude's access silently.
+- **To deploy something new:** add its folder under `infrastructure/` or `apps/`, add an Application file to `clusters/homelab/apps/`, commit, push.
+
 ## What happens when you run a command
 
 **`klab get nodes`** (reading):
@@ -105,14 +134,17 @@ These addresses exist only inside the cluster. Flannel connects them across the 
 1. `klab` is `kubectl` with `KUBECONFIG=~/.kube/homelab.yaml`. That file holds the API address (`https://192.168.1.11:6443`) and an admin client certificate.
 2. The API server checks the certificate, reads the nodes from etcd, and answers.
 
-**`klab create deployment hello --image=nginx:1.28 --replicas=2`** (changing):
+**`git push` of `replicas: 3` in `apps/hello/deployment-hello.yaml`** (changing):
 
-1. The API server stores the Deployment in etcd.
-2. Controllers turn it into a ReplicaSet and two Pod objects.
-3. The scheduler picks a node for each pod (usually one per node).
-4. The kubelet on each chosen node sees its pod, has containerd pull the image from the internet, and starts it. The pod gets an IP from that node's `10.42.x.0/24`.
+1. Within 2-3 minutes, Argo CD's repo server fetches the new commit and renders `apps/hello/`.
+2. The application controller compares it with the cluster, finds the Deployment out of sync, and sends the change to the API server, as `kubectl apply` would.
+3. The API server stores the Deployment in etcd. Controllers update its ReplicaSet, which creates the missing Pod objects.
+4. The scheduler picks a node for each new pod.
+5. The kubelet on each chosen node sees its pod, has containerd pull the image from the internet (if it's not there yet), and starts it. The pod gets an IP from that node's `10.42.x.0/24`.
 
-**`klab port-forward deploy/hello 8080:80`**: `kubectl` opens a tunnel from `localhost:8080` on your Mac, through the API server, to the kubelet, into one pod. It lasts until Ctrl-C.
+`klab scale`, `klab apply` and friends still work, but on anything Argo CD manages they are undone at once. They're for debugging only.
+
+**`klab -n hello port-forward svc/hello 8081:80`**: `kubectl` opens a tunnel from `localhost:8081` on your Mac, through the API server, to the kubelet, into one pod behind the service. It lasts until Ctrl-C.
 
 **A reboot:** k3s starts from systemd on boot. The agent reconnects to the server by itself, and pods on the rebooted node are restarted. While hl-node1 is down, the API is unavailable (pods already running on hl-node2 keep running, but nothing can be changed).
 
@@ -124,8 +156,10 @@ These addresses exist only inside the cluster. Flannel connects them across the 
 | Join token | hl-node1 `/var/lib/rancher/k3s/server/node-token`; hl-node2 `/etc/rancher/k3s/token` (600, root) | never in this repo ([ADR-0007](decisions/0007-secret-scanning.md)) |
 | Admin kubeconfig | hl-node1 `/etc/rancher/k3s/k3s.yaml`; Mac `~/.kube/homelab.yaml` | full admin rights; never in this repo |
 | Claude's kubeconfig | Mac `~/.kube/homelab-claude.yaml` | read-only, no Secrets ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)); token revocable by deleting its Secret |
+| Argo CD admin password | the owner's password manager | set in the UI; the generated `argocd-initial-admin-secret` is deleted (runbook 05) |
 | SSH key | Mac `~/.ssh/id_ed25519_homelab` (passphrase in the Keychain) | the nodes accept only this key |
 | Volumes | `local-path-provisioner`: a folder on the node's own disk | no replication until Longhorn (Phase 4) |
+| Desired state of the cluster | this repo, `main` on GitHub | what Argo CD syncs; a change not pushed doesn't exist for it |
 | Everything else | this repo | host files, configs, runbooks, decisions |
 
 ## The workstation and the repo
@@ -141,4 +175,7 @@ The Mac is where everything is driven from: SSH to the nodes, `klab` for the clu
 - **hl-node1 is a single point of failure.** If it's down, the cluster can't be changed and etcd has no copy elsewhere. Phase 8 (a third node, three servers, a virtual IP) fixes this.
 - **Pod data lives on one node's disk.** A pod with a volume can't move to the other node, and the data dies with the disk. Longhorn (Phase 4) and Velero backups (Phase 5) fix this.
 - **No LoadBalancer IPs or ingress yet**, so apps are only reachable with `port-forward`. Phase 4 fixes this.
-- **Changes are made by hand** (`kubectl`). Phase 3 (Argo CD) makes Git the only way in.
+- **Argo CD is installed by hand** (Helm) and doesn't manage itself, so its own upgrades are runbook steps, not commits.
+- **The Argo CD UI has no proper address yet**: only a port-forward and a self-signed certificate until Traefik and cert-manager (Phase 4).
+- **The admin kubeconfig can still change anything by hand.** Self-heal undoes it for what Argo CD manages; the rule is to use it for debugging only.
+- **GitHub is a dependency.** If it's unreachable, nothing new syncs; what's running keeps running.
