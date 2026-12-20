@@ -1,5 +1,5 @@
-# Cluster-wide objects that the built-in `view` role leaves out (it mostly covers namespaced
-# resources). Read-only, and nothing here can contain secret values.
+# Objects that the built-in `view` role leaves out: cluster-wide ones (it mostly covers namespaced
+# resources) and add-ons' custom resources. Read-only, and nothing here can contain secret values.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -17,3 +17,16 @@ rules:
   - apiGroups: ["metrics.k8s.io"]
     resources: ["nodes", "pods"]
     verbs: ["get", "list"]
+  # MetalLB (runbook 06): pools, announcements and which node announces each service.
+  # Listed one by one, leaving out `bgppeers`: its spec can hold a BGP password in plain text.
+  - apiGroups: ["metallb.io"]
+    resources:
+      - ipaddresspools
+      - l2advertisements
+      - servicel2statuses
+      - bgpadvertisements
+      - servicebgpstatuses
+      - bfdprofiles
+      - communities
+      - configurationstates
+    verbs: ["get", "list", "watch"]

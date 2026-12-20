@@ -68,6 +68,16 @@ klab get namespace metallb-system --show-labels
 - The pool `lab` with addresses `["192.168.1.30-192.168.1.49"]` and `AUTO ASSIGN` `false`, and the L2Advertisement `lab`.
 - The namespace has `pod-security.kubernetes.io/enforce=privileged` (the speaker needs host networking).
 
+The same push extended Claude's read-only identity to MetalLB's objects (in `infrastructure/claude-readonly/`), except BGP peers, which can hold a password. Check it with the `kc` function from [runbook 04](04-claude-readonly-access.md), step 2:
+
+```bash
+# on workstation
+kc() { kubectl --kubeconfig="$HOME/.kube/homelab-claude.yaml" "$@"; }
+kc auth can-i list ipaddresspools.metallb.io -n metallb-system     # yes
+kc auth can-i list servicel2statuses.metallb.io -n metallb-system  # yes
+kc auth can-i get bgppeers.metallb.io -n metallb-system            # no
+```
+
 ## 4. Reach hello on its LAN address
 
 ```bash
