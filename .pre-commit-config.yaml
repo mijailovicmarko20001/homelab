@@ -28,3 +28,25 @@ repos:
     rev: v1.38.0
     hooks:
       - id: yamllint
+
+  # Kubernetes schema checks: every manifest Argo CD will sync must be valid for our cluster version.
+  # kubeconform ships no pre-commit hook, so this one is local; pre-commit builds the pinned
+  # version with Go (`brew install go`) on first use. Schemas are downloaded, so it needs internet.
+  - repo: local
+    hooks:
+      - id: kubeconform
+        name: kubeconform (Kubernetes manifests)
+        language: golang
+        additional_dependencies: [github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0]
+        entry: kubeconform
+        args:
+          - -strict                        # unknown fields (a typo like `replica:`) are errors
+          - -summary
+          - -kubernetes-version=1.37.3     # the k3s version on the nodes; update with k3s (runbook 03)
+          # Built-in Kubernetes types: kubeconform's default location, pinned to one commit.
+          - -schema-location=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json
+          # Custom resources (Argo CD, later MetalLB, cert-manager, ...), pinned to one catalog commit.
+          - -schema-location=https://raw.githubusercontent.com/datreeio/CRDs-catalog/6e41066928e40c53fca051e347546547ec96bb43/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+        files: ^(clusters|infrastructure|apps)/.*\.ya?ml$
+        # Not Kubernetes objects: kustomize's own file and Helm values.
+        exclude: (^|/)(kustomization|values)\.yaml$

@@ -54,8 +54,8 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 
 - **Hook** (`.claude/settings.json`, committed): `.claude/hooks/scan-secrets.sh` runs gitleaks on every Write/Edit and blocks it if the text looks like a secret.
 - **Local settings** (`.claude/settings.local.json`, git-ignored; template in `.claude/settings.local.example.json`):
-  - read-only `kubectl` runs without asking;
-  - cluster changes (`apply`, `delete`, `helm install`, ...) always ask, and move to deny in Phase 3;
+  - read-only `kubectl` (`get`, `describe`, `logs`, `rollout status`, `kustomize`, ...) and `helm template`/`helm show` run without asking;
+  - cluster changes (`apply`, `delete`, `scale`, `exec`, `auth reconcile`, `helm install`, `helm test`, ...) and rewriting the kubeconfig (`kubectl config set*`, `use-context`, ...) are denied, even with flags in front of the verb: changes go through Git and Argo CD (Phase 3). In read-only commands, don't put flags straight after `kubectl` or `helm` (write `kubectl auth can-i create deploy -n x`, not `kubectl -n x auth can-i create deploy`), or a pattern like `kubectl -* create *` denies them;
   - reading kubeconfigs, SSH keys and `.env` files is denied, and so is any `kubectl` command that mentions secrets or `--raw`, wherever it appears in the command (env prefix, flags first);
   - `klab` and any command naming the admin kubeconfig (`~/.kube/homelab.yaml`) are denied for Claude, so it can't step around those rules or its read-only identity: use plain `kubectl`;
   - `KUBECONFIG` points at Claude's read-only kubeconfig for the homelab (`~/.kube/homelab-claude.yaml`, runbook 04), never the admin one.

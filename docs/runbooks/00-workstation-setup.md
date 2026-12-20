@@ -12,21 +12,22 @@ All commands below run on your workstation, from the repo root.
 
 ```bash
 # on workstation
-brew install pre-commit gitleaks jq
+brew install pre-commit gitleaks jq go
 ```
 
 - `pre-commit` runs checks before every `git commit` (config in `.pre-commit-config.yaml`).
 - `gitleaks` finds secrets in text (config in `.gitleaks.toml`).
 - `jq` reads JSON; the Claude Code hook needs it (macOS 15+ already ships one).
+- `go` lets pre-commit build kubeconform, the Kubernetes manifest check, at the version pinned in the config (written with Go 1.27.1).
 
 **Verify:**
 
 ```bash
 # on workstation
-pre-commit --version && gitleaks version && jq --version
+pre-commit --version && gitleaks version && jq --version && go version
 ```
 
-All three print a version.
+All four print a version.
 
 ## 2. Turn on the git hook
 
@@ -42,7 +43,7 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-Every line ends in `Passed` or `Skipped`. The first run takes a minute while pre-commit downloads the pinned hook versions. If `fix end of files` or `trim trailing whitespace` says `Failed`, it has already fixed the files; run the command again and it passes.
+Every line ends in `Passed` or `Skipped`. The first run takes a minute or two while pre-commit downloads the pinned hook versions and builds kubeconform. kubeconform downloads schemas on every run, so commits that touch manifests need internet. If `fix end of files` or `trim trailing whitespace` says `Failed`, it has already fixed the files; run the command again and it passes.
 
 ## 3. Check that a secret really gets blocked
 
@@ -64,7 +65,7 @@ Two settings files live in `.claude/`:
 | File | In Git? | What it does |
 | --- | --- | --- |
 | `.claude/settings.json` | yes | Runs `.claude/hooks/scan-secrets.sh` before every Claude Write or Edit, and blocks it if gitleaks finds a secret. (Files written by shell commands are caught later, by the git hook.) |
-| `.claude/settings.local.json` | no (ignored) | Your own permissions: read-only `kubectl` runs without asking, changes to the cluster always ask, reading kubeconfigs and keys is denied. Also points `KUBECONFIG` at the homelab cluster so Claude never talks to another cluster from this repo; from [runbook 04](04-claude-readonly-access.md) on, at Claude's own read-only kubeconfig. |
+| `.claude/settings.local.json` | no (ignored) | Your own permissions: read-only `kubectl` runs without asking; changes to the cluster (`kubectl apply`, `helm install`, ...) and reading kubeconfigs and keys are denied. Also points `KUBECONFIG` at the homelab cluster so Claude never talks to another cluster from this repo; from [runbook 04](04-claude-readonly-access.md) on, at Claude's own read-only kubeconfig. |
 
 On a fresh clone, create the local file from the template and put your macOS user name into the path:
 
@@ -83,6 +84,13 @@ git check-ignore .claude/settings.local.json            # prints the path, so Gi
 ```
 
 Restart Claude Code (or open `/hooks` once) so it loads the settings.
+
+In an existing clone, check after a `git pull` whether the template gained rules your local file lacks (the only expected difference is your home path), and copy them over:
+
+```bash
+# on workstation, from the repo root
+diff <(sed "s#$HOME/#/Users/YOUR_USER/#" .claude/settings.local.json) .claude/settings.local.example.json && echo "up to date"
+```
 
 ## 5. Allow local network access (macOS 15+)
 

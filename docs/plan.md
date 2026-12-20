@@ -70,8 +70,8 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 - [x] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
 - [x] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it
 - [ ] From now on: no `kubectl apply` by hand except for debugging
-- [ ] Enforce that for Claude too: move the mutating `kubectl`/`helm` rules from `ask` to `deny` in `.claude/settings.local.json` (and the `.example` template)
-- [ ] Add `kubeconform` (manifest schema checks) to `.pre-commit-config.yaml`
+- [x] Enforce that for Claude too: move the mutating `kubectl`/`helm` rules from `ask` to `deny` in `.claude/settings.local.json` (and the `.example` template)
+- [x] Add `kubeconform` (manifest schema checks) to `.pre-commit-config.yaml`
 
 ## Phase 4: Platform
 
@@ -127,7 +127,7 @@ Doing this before Phase 7 means the rebuild drill happens before anything precio
 Not tied to a phase; do these when they help. Order matters within the track.
 
 - [x] `.gitignore`, gitleaks pre-commit hook, Claude Code secret-scanning hook ([ADR-0007](decisions/0007-secret-scanning.md))
-- [x] Claude Code local permissions: read-only `kubectl` allowed, changes ask, credentials denied ([runbook 00](runbooks/00-workstation-setup.md#4-claude-code-settings-for-this-repo))
+- [x] Claude Code local permissions: read-only `kubectl` allowed, credentials denied, changes denied since Phase 3 (asked before) ([runbook 00](runbooks/00-workstation-setup.md#4-claude-code-settings-for-this-repo))
 - [x] Skills: `/new-adr`, `/new-runbook` (`.claude/skills/`)
 - [x] Agent: `repo-consistency-reviewer` (`.claude/agents/`)
 - [ ] Use the reviewer before commits for a few weeks; note in the [journal](journal/README.md) what it catches and what it misses

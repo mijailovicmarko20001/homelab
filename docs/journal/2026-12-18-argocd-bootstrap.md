@@ -29,5 +29,5 @@ Install Argo CD and let it deploy the cluster from Git ([ADR-0005](../decisions/
 ## Follow-ups
 
 - [ ] Confirm the admin password was changed in the UI and `argocd-initial-admin-secret` is gone (runbook 05 step 3); Claude can't check Secrets
-- [ ] Move Claude's mutating `kubectl`/`helm` rules from `ask` to `deny` (Phase 3)
-- [ ] Add kubeconform to the commit checks (Phase 3)
+- [x] Move Claude's mutating `kubectl`/`helm` rules from `ask` to `deny` (Phase 3)
+- [x] Add kubeconform to the commit checks (Phase 3)

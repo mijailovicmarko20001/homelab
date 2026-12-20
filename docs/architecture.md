@@ -166,8 +166,8 @@ flowchart LR
 
 The Mac is where everything is driven from: SSH to the nodes, `klab` for the cluster, and Git for this repo.
 
-- **Commit checks** ([ADR-0007](decisions/0007-secret-scanning.md)): `pre-commit` runs gitleaks (secrets), yamllint and file hygiene on every commit. A Claude Code hook also scans every file Claude writes before it reaches disk.
-- **Claude Code** reads the cluster with plain `kubectl` and its own read-only identity ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)): the API server refuses it Secrets and any change. Its project-local permission rules are a second layer: read-only commands run, changes ask, and anything touching secrets or credentials is denied.
+- **Commit checks** ([ADR-0007](decisions/0007-secret-scanning.md)): `pre-commit` runs gitleaks (secrets), yamllint, kubeconform (manifests valid for Kubernetes 1.37 and Argo CD) and file hygiene on every commit. A Claude Code hook also scans every file Claude writes before it reaches disk.
+- **Claude Code** reads the cluster with plain `kubectl` and its own read-only identity ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)): the API server refuses it Secrets and any change. Its project-local permission rules are a second layer: read-only commands run, while changes and anything touching secrets or credentials are denied. Claude changes the cluster the same way you do: through a commit that Argo CD syncs.
 - **The repo is public**, so private details (serials, MAC addresses, the router and provider) stay in the git-ignored `hardware-inventory.local.md`.
 
 ## Weak spots (known, accepted for now)

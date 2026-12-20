@@ -238,4 +238,4 @@ sudo /usr/local/bin/k3s-uninstall.sh
 sudo /usr/local/bin/k3s-agent-uninstall.sh
 ```
 
-Upgrading k3s: rerun the install command on each node with the new `INSTALL_K3S_VERSION`, servers first, one node at a time. (Later, the system-upgrade-controller can do this through GitOps.)
+Upgrading k3s: rerun the install command on each node with the new `INSTALL_K3S_VERSION`, servers first, one node at a time. Then update the version in the [inventory](../hardware-inventory.md) and `-kubernetes-version` in `.pre-commit-config.yaml` (kubeconform checks manifests against it). (Later, the system-upgrade-controller can do this through GitOps.)
