@@ -2,7 +2,7 @@
 
 How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (Phase 3: Argo CD deploys from Git); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
 
-Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives).
+Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives). For the network in depth (ARP, Flannel, Services, kube-proxy, MetalLB), read [networking.md](networking.md).
 
 ## The big picture
 

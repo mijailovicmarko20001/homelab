@@ -62,7 +62,7 @@ Do this in Phase 0, before installing anything. You don't need the nodes connect
    Checked 2026-12-08: gateway `192.168.1.1`, mask `255.255.255.0`, so the LAN is `192.168.1.0/24`.
 2. **DHCP range.** Log in to the router's admin page (usually the gateway address in a browser) and find the LAN / DHCP settings. Write the range into the table above. The node IPs (.11-.19), the MetalLB pool (.30-.49) and the VIP (.10) must all be **outside** it.
 
-   Our router is locked by the provider, so the range was inferred instead (2026-12-09). The Mac's DHCP leases were `.102` (Wi-Fi) and `.104` (wired), which matches TP-Link's default start of `.100`. Whether the range ends at `.199` or `.254` is unknown, which is why everything the lab uses sits below `.100`. To repeat the check:
+   Our router is locked by the provider, so the range was inferred instead (2026-12-09). The Mac's DHCP leases were `.102` (Wi-Fi) and `.104` (wired), which matches a common router default start of `.100`. Whether the range ends at `.199` or `.254` is unknown, which is why everything the lab uses sits below `.100`. To repeat the check:
    ```bash
    # on workstation
    IF=$(route -n get default | awk '/interface/{print $2}')

@@ -10,6 +10,7 @@ The point of this repo is that the whole lab can be rebuilt from it: every host 
 | --- | --- |
 | Set up your computer to work on this repo (do this first) | [docs/runbooks/00-workstation-setup.md](docs/runbooks/00-workstation-setup.md) |
 | Understand how the lab works, end to end | [docs/architecture.md](docs/architecture.md) |
+| Study the networking in depth: LAN, k3s, Services, MetalLB | [docs/networking.md](docs/networking.md) |
 | See the overall roadmap and what phase we're in | [docs/plan.md](docs/plan.md) |
 | Know which machine is which (IPs, MACs, specs) | [docs/hardware-inventory.md](docs/hardware-inventory.md) |
 | Understand why something is the way it is | [docs/decisions/](docs/decisions/) |
@@ -38,6 +39,7 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 │   └── agents/               # repo-consistency-reviewer
 ├── docs/
 │   ├── architecture.md       # How the lab works end to end: network, nodes, cluster, credentials
+│   ├── networking.md         # Networking in depth: LAN, ARP, k3s, Services, kube-proxy, MetalLB
 │   ├── plan.md               # Phased roadmap with checklists (the current phase lives here)
 │   ├── hardware-inventory.md # Every device: specs, MACs, IPs, roles
 │   ├── decisions/            # Decision log (one short ADR per decision)
