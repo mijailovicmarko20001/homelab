@@ -30,6 +30,7 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 | `docs/journal/` | Dated notes on what actually happened, including what broke. |
 | `bootstrap/` | Host config files, copied onto hosts until Ansible takes over, and `host/node-prep.sh`, which runs runbook 02's on-node steps (ADR-0010). The source of truth for those files; change the script and the runbook together. |
 | `.claude/` | Claude Code hook, skills and agent for this repo (see below). |
+| `scripts/` | Workstation helper scripts, such as `metallb-failover-test.sh` (runbook 06). Written for macOS's bash 3.2. |
 | `ansible/` | Host automation (Phase 6). |
 | `clusters/homelab/` | GitOps entry point (Phase 3). |
 | `infrastructure/` | Platform components: MetalLB, Traefik, cert-manager, secrets, Longhorn, monitoring, Velero. |

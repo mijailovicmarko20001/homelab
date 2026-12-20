@@ -99,19 +99,15 @@ klab -n metallb-system get servicel2statuses
 
 It lists one entry per announced service, with `ALLOCATED NODE` (the node that answers ARP for `.49`), `SERVICE NAME` `hello` and `SERVICE NAMESPACE` `hello`. (The same appears as a `nodeAssigned` event on the Service, `announcing from node "hl-nodeX"`, but events are kept for only an hour.)
 
-Optional failover test: keep a loop running in one terminal tab, and reboot the announcing node from another.
+Optional failover test, with [`scripts/metallb-failover-test.sh`](../../scripts/metallb-failover-test.sh). It finds the announcing node, asks before rebooting it over SSH (sudo asks for your password on the node), requests `http://192.168.1.49` twice a second meanwhile, and prints a summary. It only reads the cluster, through the read-only kubeconfig from [runbook 04](04-claude-readonly-access.md).
 
 ```bash
-# on workstation, tab 1
-while true; do curl -s -o /dev/null -w '%{http_code} ' --max-time 1 http://192.168.1.49; sleep 1; done
+# on workstation, from the repo root
+scripts/metallb-failover-test.sh --dry-run    # first: everything except the reboot, 30 s of probes
+scripts/metallb-failover-test.sh              # the real test; answer y to reboot the announcer
 ```
 
-```bash
-# on workstation, tab 2 (the allocated node from above; -t lets sudo ask for your password)
-ssh -t hl-node2 'sudo reboot'    # or hl-node1, whichever announces
-```
-
-**Verify:** tab 1 prints `200`, then `000` (no answer) and a mix of `000` and `200` for up to about a minute, then only `200` again. Stop the loop with Ctrl+C.
+**Verify:** the dry run ends with `failed: 0`. The real run shows a live line (`+12s last=000 failed probes=9 announcer=...`), then a summary with the announcer before and after, the first and last failed request, and when the node was `Ready` again. Expect failures for up to about a minute, mixed with successes; much longer means something is wrong (see step 6). The raw probe log path is printed for a closer look.
 
 Two things overlap here. The address moves to the other node within seconds: the speakers notice directly (memberlist), and the new node announces itself with ARP. But until Kubernetes marks the rebooted node `NotReady` (about 40-50 seconds), it still sends some requests to the `hello` pods on that node, and those fail. If the rebooted node is `hl-node1`, the API server is down too, so that list of pods can't be updated: requests to its pods fail until it's back, and the mix lasts longer.
 

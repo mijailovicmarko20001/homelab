@@ -48,6 +48,7 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 ├── bootstrap/                # Files copied onto hosts by hand (the source of truth for host config)
 │   ├── host/                 # node-prep.sh, static IP, sshd, lid, battery, IPv6 off
 │   └── k3s/                  # k3s config.yaml for server and agent
+├── scripts/                  # Workstation helpers (MetalLB failover test)
 ├── ansible/                  # Phase 6: host automation (empty for now)
 ├── clusters/homelab/         # Phase 3: GitOps entry point for the cluster
 ├── infrastructure/           # Phase 3-5: platform components (MetalLB, cert-manager, ...)
