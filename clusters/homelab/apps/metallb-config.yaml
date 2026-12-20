@@ -1,0 +1,29 @@
+# MetalLB's address pool and L2 announcement. A separate Application in a later wave, because
+# these objects need MetalLB's CRDs and its validating webhook to be running first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-9"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: infrastructure/metallb/config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: metallb-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # A failed automatic sync isn't retried for the same commit otherwise. The first sync can
+    # meet a webhook that is still starting, so retry for a few minutes.
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}

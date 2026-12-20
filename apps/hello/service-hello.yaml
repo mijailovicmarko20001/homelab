@@ -1,6 +1,6 @@
-# A stable address for the hello pods inside the cluster; reach it with
-# `klab -n hello port-forward svc/hello 8081:80` until Phase 4 brings an ingress
-# (8081, because the Argo CD UI uses 8080 in runbook 05).
+# The hello pods on a real LAN address: http://192.168.1.49 from any device at home.
+# MetalLB (runbook 06) assigns the pinned IP; it's recorded in docs/hardware-inventory.md.
+# Goes back to ClusterIP once Traefik serves hello by name (Phase 4).
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,7 +8,10 @@ metadata:
   namespace: hello
   labels:
     app.kubernetes.io/name: hello
+  annotations:
+    metallb.io/loadBalancerIPs: 192.168.1.49
 spec:
+  type: LoadBalancer
   selector:
     app.kubernetes.io/name: hello
   ports:

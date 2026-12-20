@@ -4,7 +4,7 @@ The roadmap, in phases. Each phase ends in a working, useful state, so it's fine
 
 This file is the only place that records the current phase. Everything else links here.
 
-**Current phase: 3**
+**Current phase: 4**
 
 Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, skills, agents, CI) that isn't tied to a phase.
 
@@ -69,7 +69,7 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 - [x] Bootstrap it pointing at `clusters/homelab/` ([runbook 05](runbooks/05-argocd-bootstrap.md))
 - [x] Lay out `clusters/homelab/` -> `infrastructure/` -> `apps/` with dependency ordering
 - [x] Recreate the smoke-test app from Git (runbook 03 already deleted the hand-made one) and watch GitOps deploy it
-- [ ] From now on: no `kubectl apply` by hand except for debugging
+- [x] From now on: no `kubectl apply` by hand except for debugging (a standing rule; Argo CD self-heal undoes such changes)
 - [x] Enforce that for Claude too: move the mutating `kubectl`/`helm` rules from `ask` to `deny` in `.claude/settings.local.json` (and the `.example` template)
 - [x] Add `kubeconform` (manifest schema checks) to `.pre-commit-config.yaml`
 
@@ -77,7 +77,7 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 
 Install each through GitOps, one at a time, and verify before the next.
 
-- [ ] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range
+- [ ] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range ([runbook 06](runbooks/06-metallb.md))
 - [ ] **Traefik** as ingress controller, exposed via a MetalLB IP
 - [ ] **cert-manager** with a ClusterIssuer (Let's Encrypt DNS-01 if you own a domain, or a self-signed/internal CA otherwise)
 - [ ] **Secrets**: Sealed Secrets or SOPS+age, recorded in a decision; first real secret committed encrypted

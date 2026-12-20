@@ -1,0 +1,21 @@
+# Helm values for MetalLB (ADR-0003), synced by Argo CD from clusters/homelab/apps/metallb.yaml:
+#   chart metallb 0.16.2 from https://metallb.github.io/metallb (MetalLB v0.16.2)
+# Layer 2 mode only: the provider's router is locked and can't speak BGP, so a node simply
+# answers ARP for each service IP. The IP pool lives in config/ (a separate Application).
+
+# BGP backends off. The chart's default (FRR-K8s) adds a BGP router per node that L2 doesn't use.
+frrk8s:
+  enabled: false
+speaker:
+  frr:
+    enabled: false
+  # One speaker per node: it answers ARP for the service IPs that node announces.
+  resources:
+    requests: {cpu: 20m, memory: 48Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+
+controller:
+  # Hands out IPs from the pool to LoadBalancer services, and runs the validating webhook.
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}

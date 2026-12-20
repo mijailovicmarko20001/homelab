@@ -6,7 +6,7 @@ metadata:
   name: claude-readonly
   namespace: argocd
   annotations:
-    # Sync waves order the children: infrastructure (-1) before apps (0). The root app waits for
+    # Sync waves order the children: platform (-10 up), this (-1), apps (0). The root app waits for
     # each wave to be Healthy (health check in infrastructure/argocd/values.yaml).
     argocd.argoproj.io/sync-wave: "-1"
 spec:

@@ -1,0 +1,13 @@
+# The LAN addresses MetalLB may give to LoadBalancer services: .30-.49, below the router's
+# DHCP range (.100+) and recorded in docs/hardware-inventory.md. Change both together.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: lab
+  namespace: metallb-system
+spec:
+  addresses:
+    - 192.168.1.30-192.168.1.49
+  # Hand out pinned addresses only when a service asks for one (metallb.io/loadBalancerIPs);
+  # .30 is meant for Traefik, so keep automatic picks from taking it first.
+  autoAssign: false
