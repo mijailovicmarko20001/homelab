@@ -1,0 +1,44 @@
+# Traefik (Phase 4, ADR-0013): the upstream Helm chart, with our values from this repo.
+# It serves HTTP on 192.168.1.30 (a MetalLB IP) and routes by hostname through Gateway API HTTPRoutes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+  annotations:
+    # After MetalLB (-10, -9): its Service needs the pool to get 192.168.1.30.
+    argocd.argoproj.io/sync-wave: "-8"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://traefik.github.io/charts
+      chart: traefik
+      targetRevision: 43.3.1
+      helm:
+        releaseName: traefik
+        valueFiles:
+          - $values/infrastructure/traefik/values.yaml
+    - repoURL: https://github.com/mijailovicmarko20001/homelab.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:   # see metallb-config.yaml
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+    # Traefik runs as non-root with no capabilities, so its namespace can enforce the strictest
+    # Pod Security level (unlike MetalLB's speaker, which needs "privileged").
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
+    syncOptions:
+      - CreateNamespace=true

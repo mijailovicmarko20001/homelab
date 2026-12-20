@@ -1,0 +1,70 @@
+# Helm values for Traefik (ADR-0003, ADR-0013), synced by Argo CD from clusters/homelab/apps/traefik.yaml:
+#   chart traefik 43.3.1 from https://traefik.github.io/charts (Traefik v3.8.2)
+# Routing is Gateway API first (ADR-0013): the chart creates the GatewayClass `traefik` and one shared
+# Gateway, and apps attach HTTPRoutes to it. The Gateway API CRDs come from k3s (v1.7.0), not this chart.
+
+# Two replicas, one per node, so either laptop can take the traffic (see the Service below).
+deployment:
+  replicas: 2
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    # ScheduleAnyway, not DoNotSchedule: with a node down, the second pod still starts on the other one.
+    whenUnsatisfiable: ScheduleAnyway
+    # Counts only pods of the same rollout, so a restart spreads the new pods instead of
+    # counting the old ones that are about to go.
+    matchLabelKeys: [pod-template-hash]
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
+        app.kubernetes.io/instance: traefik-traefik
+# Keeps one pod up during a node drain (Phase 6 rebuilds drain nodes one at a time).
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 500m, memory: 256Mi}
+
+service:
+  annotations:
+    # The Traefik IP from the MetalLB pool, recorded in docs/hardware-inventory.md.
+    metallb.io/loadBalancerIPs: 192.168.1.30
+  spec:
+    type: LoadBalancer
+    # Local: traffic stays on the node MetalLB announces from, so Traefik sees the real client IP,
+    # and MetalLB only announces from a node that has a ready Traefik pod.
+    externalTrafficPolicy: Local
+
+providers:
+  kubernetesGateway:
+    enabled: true
+    # (Chart default kept: statusAddress copies the Service's IP into the Gateway's status, so
+    # `get gateway` shows 192.168.1.30.)
+  # Kept on for charts that only ship an Ingress (ADR-0013). New routes in this repo use HTTPRoute.
+  kubernetesIngress:
+    enabled: true
+  # Traefik's own IngressRoute/Middleware CRDs: kept on for middlewares (auth, redirects) later.
+  kubernetesCRD:
+    enabled: true
+
+# The one shared Gateway (in the traefik namespace). HTTP only until cert-manager adds a websecure listener.
+gateway:
+  listeners:
+    web:
+      port: 8000
+      protocol: HTTP
+      # Lets HTTPRoutes in any namespace attach. The default (Same) only allows the traefik namespace,
+      # and each app lives in its own namespace (CLAUDE.md conventions).
+      namespacePolicy:
+        from: All
+
+# An IngressClass for those Ingress-only charts. Not the cluster default: Ingresses name it explicitly.
+ingressClass:
+  enabled: true
+  isDefaultClass: false
+
+# Access logs to stdout, one line per request: useful while learning, cheap at homelab traffic.
+accessLog:
+  enabled: true

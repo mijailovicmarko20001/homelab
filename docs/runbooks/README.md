@@ -13,5 +13,6 @@ New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of a
 | 04 | [Read-only cluster access for Claude](04-claude-readonly-access.md) | 3 |
 | 05 | [Bootstrap Argo CD](05-argocd-bootstrap.md) | 3 |
 | 06 | [MetalLB](06-metallb.md) | 4 |
+| 07 | [Traefik](07-traefik.md) | 4 |
 
-Next ones (to write as we get there): 07 Traefik + cert-manager, ...
+Next ones (to write as we get there): 08 cert-manager, ...

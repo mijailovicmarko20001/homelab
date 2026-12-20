@@ -30,3 +30,24 @@ rules:
       - communities
       - configurationstates
     verbs: ["get", "list", "watch"]
+  # Traefik (runbook 07). Gateway API objects only hold routing; TLS certificates are referenced
+  # by Secret name, never inlined. IngressClasses are cluster-wide, so `view` leaves them out.
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingressclasses"]
+    verbs: ["get", "list", "watch"]
+  # Traefik's own CRDs, leaving out `middlewares`: a basicAuth middleware can hold password hashes inline.
+  - apiGroups: ["traefik.io"]
+    resources:
+      - ingressroutes
+      - ingressroutetcps
+      - ingressrouteudps
+      - middlewaretcps
+      - serverstransports
+      - serverstransporttcps
+      - tlsoptions
+      - tlsstores
+      - traefikservices
+    verbs: ["get", "list", "watch"]
