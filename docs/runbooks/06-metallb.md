@@ -107,7 +107,7 @@ scripts/metallb-failover-test.sh --dry-run    # first: everything except the reb
 scripts/metallb-failover-test.sh              # the real test; answer y to reboot the announcer
 ```
 
-**Verify:** the dry run ends with `failed: 0`. The real run shows a live line (`+12s last=000 failed probes=9 announcer=...`), then a summary with the announcer before and after, the first and last failed request, and when the node was `Ready` again. Expect failures for up to about a minute, mixed with successes; much longer means something is wrong (see step 6). The raw probe log path is printed for a closer look.
+**Verify:** the dry run ends with `failed: 0`. The real run shows a live line (`+12s last=000 failed probes=9 announcer=...`), then a summary with the announcer before and at the end, every move of the address (from MetalLB's events, with seconds since the reboot), the first and last failed request, and when the node was `Ready` again. Expect failures for up to about a minute, mixed with successes; much longer means something is wrong (see step 6). The raw probe log path is printed for a closer look.
 
 Two things overlap here. The address moves to the other node within seconds: the speakers notice directly (memberlist), and the new node announces itself with ARP. But until Kubernetes marks the rebooted node `NotReady` (about 40-50 seconds), it still sends some requests to the `hello` pods on that node, and those fail. If the rebooted node is `hl-node1`, the API server is down too, so that list of pods can't be updated: requests to its pods fail until it's back, and the mix lasts longer.
 

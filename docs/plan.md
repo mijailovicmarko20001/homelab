@@ -77,7 +77,7 @@ Runbook: [03-k3s-install](runbooks/03-k3s-install.md)
 
 Install each through GitOps, one at a time, and verify before the next.
 
-- [ ] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range ([runbook 06](runbooks/06-metallb.md))
+- [x] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range ([runbook 06](runbooks/06-metallb.md))
 - [ ] **Traefik** as ingress controller, exposed via a MetalLB IP
 - [ ] **cert-manager** with a ClusterIssuer (Let's Encrypt DNS-01 if you own a domain, or a self-signed/internal CA otherwise)
 - [ ] **Secrets**: Sealed Secrets or SOPS+age, recorded in a decision; first real secret committed encrypted

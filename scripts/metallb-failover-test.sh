@@ -157,7 +157,22 @@ echo "=== MetalLB failover summary ==="
 echo "Service:              $NAMESPACE/$SERVICE on $IP"
 [ "$DRY_RUN" -eq 1 ] && echo "Mode:                 dry run (no reboot)"
 echo "Announcer before:     $OLD_NODE"
-echo "Announcer after:      ${NEW_NODE:-$(announcer)}"
+echo "Announcer at the end: ${NEW_NODE:-$(announcer)}"
+# The live line can't see moves while the API is down; MetalLB's events record each one.
+# (Kubernetes keeps events for about an hour, so this works right after the test.)
+moves=$(kc -n "$NAMESPACE" get events --sort-by=.lastTimestamp \
+  --field-selector "involvedObject.kind=Service,involvedObject.name=$SERVICE,reason=nodeAssigned" \
+  -o jsonpath='{range .items[*]}{.lastTimestamp}{" "}{.message}{"\n"}{end}' 2>/dev/null \
+  | while read -r ts msg; do
+      e=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null) || continue
+      [ "$e" -ge "$T0" ] && echo "                      +$(( e - T0 ))s  $msg"
+    done)
+if [ -n "$moves" ]; then
+  echo "Announcement moves:"
+  echo "$moves"
+else
+  echo "Announcement moves:   none recorded"
+fi
 echo "Probes after start:   $total, of which failed: $failed"
 if [ -n "$first_fail" ]; then
   echo "First failure:        +${first_fail}s"

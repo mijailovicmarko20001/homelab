@@ -1,6 +1,6 @@
 # Architecture
 
-How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (Phase 3: Argo CD deploys from Git); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
+How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (Argo CD deploys from Git, MetalLB gives Services LAN addresses); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
 
 Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives). For the network in depth (ARP, Flannel, Services, kube-proxy, MetalLB), read [networking.md](networking.md).
 
@@ -36,7 +36,7 @@ Solid lines are cables and the dotted line is the Mac's Wi-Fi. The dotted arrows
 - **IPv4 only.** The router hands out public IPv6 addresses, so IPv6 is switched off on the nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md)). From the internet, the nodes are hidden behind the router's NAT like any other home device.
 - **Nothing in the lab is reachable from outside the home network**, and nothing listens for the internet. That changes only if remote access is added (Phase 7, Tailscale).
 
-Addresses reserved for later, all below `.100`: `.10` for the API's virtual IP (Phase 8), `.13`-`.19` for more nodes, `.30`-`.49` for MetalLB (Phase 4). The [inventory](hardware-inventory.md) is the source of truth for every address.
+Other addresses, all below `.100`: `.30`-`.49` is MetalLB's pool, where services get their LAN addresses (`.49` is `hello`, `.30` is kept for Traefik). Reserved for later: `.10` for the API's virtual IP (Phase 8) and `.13`-`.19` for more nodes. The [inventory](hardware-inventory.md) is the source of truth for every address.
 
 ## The nodes (host layer)
 
@@ -87,7 +87,7 @@ k3s packs the usual Kubernetes components into one binary per node.
 - **hl-node1 (server)** runs the control plane: the API server (the only thing anyone talks to), the scheduler and controllers, and **etcd**, the database holding the cluster's whole state. It also runs pods like any other node.
 - **hl-node2 (agent)** only runs pods. It joined the cluster with a token and talks to the API server for everything.
 - **etcd is embedded** (`cluster-init`), so a later move to three servers is a join, not a migration ([ADR-0002](decisions/0002-k3s-embedded-etcd.md)). With one server, etcd has no redundancy: snapshots every 12 h are the safety net.
-- **Not installed on purpose:** k3s's own load balancer (servicelb) and ingress (Traefik). MetalLB and Traefik come through GitOps in Phase 4 ([ADR-0003](decisions/0003-disable-bundled-lb-and-ingress.md)). Until then, apps are reached with `kubectl port-forward`.
+- **Not installed on purpose:** k3s's own load balancer (servicelb) and ingress (Traefik). MetalLB is installed through GitOps instead ([runbook 06](runbooks/06-metallb.md)), and Traefik follows in Phase 4 ([ADR-0003](decisions/0003-disable-bundled-lb-and-ingress.md)).
 - **Version:** k3s `v1.37.3+k3s1` on both nodes, configured from [`bootstrap/k3s/`](../bootstrap/k3s/).
 
 Networking inside the cluster uses k3s defaults:
@@ -123,7 +123,7 @@ flowchart LR
 
 - **Argo CD itself** is installed once by hand with Helm, from [`infrastructure/argocd/values.yaml`](../infrastructure/argocd/values.yaml) (chart 10.20.12, Argo CD v3.6.6). It doesn't manage itself yet. It uses about 300 MB of RAM in total.
 - **The root Application** ([`clusters/homelab/root.yaml`](../clusters/homelab/root.yaml)) is the only thing applied by hand. It points at [`clusters/homelab/apps/`](../clusters/homelab/apps/), where each file is an Application for one folder of the repo ("app of apps").
-- **The children today:** `claude-readonly` (from `infrastructure/claude-readonly/`, sync wave -1) and `hello` (from `apps/hello/`, wave 0). A wave starts only when the one before it is Healthy.
+- **The children today:** `metallb` (the MetalLB chart, sync wave -10), `metallb-config` (its IP pool, wave -9), `claude-readonly` (wave -1) and `hello` (wave 0). A wave starts only when the one before it is Healthy. The table is in [`clusters/homelab/README.md`](../clusters/homelab/README.md).
 - **Auto-sync with prune and self-heal:** what's removed from Git is removed from the cluster, and a change made by hand is undone within seconds. `claude-readonly` is the exception: it is never pruned, so a mistake in Git can't cut off Claude's access silently.
 - **To deploy something new:** add its folder under `infrastructure/` or `apps/`, add an Application file to `clusters/homelab/apps/`, commit, push.
 
@@ -144,7 +144,7 @@ flowchart LR
 
 `klab scale`, `klab apply` and friends still work, but on anything Argo CD manages they are undone at once. They're for debugging only.
 
-**`klab -n hello port-forward svc/hello 8081:80`**: `kubectl` opens a tunnel from `localhost:8081` on your Mac, through the API server, to the kubelet, into one pod behind the service. It lasts until Ctrl-C.
+**`curl http://192.168.1.49`** (reaching an app): `hello` is a `LoadBalancer` Service, and MetalLB gave it `192.168.1.49` from its pool. One node (the announcer) answers your Mac's ARP question "who has .49?", and kube-proxy on that node forwards the request to one of the hello pods on either node. No port-forward needed; any device at home can open it. [networking.md](networking.md) walks through every hop.
 
 **A reboot:** k3s starts from systemd on boot. The agent reconnects to the server by itself, and pods on the rebooted node are restarted. While hl-node1 is down, the API is unavailable (pods already running on hl-node2 keep running, but nothing can be changed).
 
@@ -174,7 +174,8 @@ The Mac is where everything is driven from: SSH to the nodes, `klab` for the clu
 
 - **hl-node1 is a single point of failure.** If it's down, the cluster can't be changed and etcd has no copy elsewhere. Phase 8 (a third node, three servers, a virtual IP) fixes this.
 - **Pod data lives on one node's disk.** A pod with a volume can't move to the other node, and the data dies with the disk. Longhorn (Phase 4) and Velero backups (Phase 5) fix this.
-- **No LoadBalancer IPs or ingress yet**, so apps are only reachable with `port-forward`. Phase 4 fixes this.
+- **No hostnames or HTTPS yet.** MetalLB gives apps LAN addresses (`hello` on `.49`), but names, one shared entry point and certificates come with Traefik, cert-manager and local DNS (Phase 4).
+- **MetalLB Layer 2 failover isn't seamless.** One node answers for each address. When it goes down the address moves within a second, but requests to pods on the dead node fail until Kubernetes notices. Rebooting hl-node1 (announcer and API server) gave about a minute of mixed failures (measured 2026-12-20, runbook 06).
 - **Argo CD is installed by hand** (Helm) and doesn't manage itself, so its own upgrades are runbook steps, not commits.
 - **The Argo CD UI has no proper address yet**: only a port-forward and a self-signed certificate until Traefik and cert-manager (Phase 4).
 - **The admin kubeconfig can still change anything by hand.** Self-heal undoes it for what Argo CD manages; the rule is to use it for debugging only.

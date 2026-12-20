@@ -25,4 +25,4 @@ Close the last gap from node prep, then install the k3s server on `hl-node1` ([r
 ## Follow-ups
 
 - [x] Join `hl-node2` as agent (done 2026-12-17)
-- [ ] After the next reboot, check that no global IPv6 address came back (`ip -6 addr show scope global` prints nothing)
+- [x] After the next reboot, check that IPv6 stayed off (2026-12-20, `hl-node1` after the MetalLB failover reboot: `disable_ipv6` is `1` for `all` and `default`, `0` for `lo` as intended)
