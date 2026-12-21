@@ -1,6 +1,5 @@
-# The hello pods on a real LAN address: http://192.168.1.49 from any device at home.
-# MetalLB (runbook 06) assigns the pinned IP; it's recorded in docs/hardware-inventory.md.
-# Goes back to ClusterIP once Traefik serves hello by name (Phase 4).
+# In-cluster address for the hello pods. From the LAN, hello is reached by name through Traefik
+# (hello.lab.home.arpa on 192.168.1.30, see httproute-hello.yaml), so it needs no address of its own.
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,10 +7,8 @@ metadata:
   namespace: hello
   labels:
     app.kubernetes.io/name: hello
-  annotations:
-    metallb.io/loadBalancerIPs: 192.168.1.49
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: hello
   ports:

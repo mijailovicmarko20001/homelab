@@ -99,7 +99,7 @@ klab -n metallb-system get servicel2statuses
 
 It lists one entry per announced service, with `ALLOCATED NODE` (the node that answers ARP for `.49`), `SERVICE NAME` `hello` and `SERVICE NAMESPACE` `hello`. (The same appears as a `nodeAssigned` event on the Service, `announcing from node "hl-nodeX"`, but events are kept for only an hour.)
 
-Optional failover test, with [`scripts/metallb-failover-test.sh`](../../scripts/metallb-failover-test.sh). It finds the announcing node, asks before rebooting it over SSH (sudo asks for your password on the node), requests `http://192.168.1.49` twice a second meanwhile, and prints a summary. It only reads the cluster, through the read-only kubeconfig from [runbook 04](04-claude-readonly-access.md).
+Optional failover test, with [`scripts/metallb-failover-test.sh`](../../scripts/metallb-failover-test.sh). It finds the announcing node, asks before rebooting it over SSH (sudo asks for your password on the node), requests `http://192.168.1.49` twice a second meanwhile, and prints a summary. It only reads the cluster, through the read-only kubeconfig from [runbook 04](04-claude-readonly-access.md). (Since [runbook 07](07-traefik.md), `.49` is free and the script tests Traefik's `192.168.1.30` with hello's name by default; to test this step as written, run it before runbook 07, or pass `--ip`, `--host ""`, `--namespace` and `--service` for another LoadBalancer Service.)
 
 ```bash
 # on workstation, from the repo root

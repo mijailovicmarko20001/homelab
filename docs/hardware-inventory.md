@@ -41,7 +41,7 @@ Tip: the interface name for a USB adapter often looks like `enx001122334455` (th
 | DHCP lease time | 2 hours (from the Mac's lease, 2026-12-09) |
 | Node IP range (reserved) | e.g. .11-.19 |
 | MetalLB pool (Phase 4) | .30-.49, below .100, so it's safe whichever way the DHCP range ends. Defined in `infrastructure/metallb/config/` ([runbook 06](runbooks/06-metallb.md)); no automatic picks, every service pins its IP |
-| MetalLB IPs in use | .30 Traefik (planned, Phase 4); .49 `hello` smoke test (runbook 06, until Traefik serves it) |
+| MetalLB IPs in use | .30 Traefik ([runbook 07](runbooks/07-traefik.md)); .31-.49 free (.49 was the `hello` smoke test until Traefik served it) |
 | kube-vip API VIP (Phase 8) | e.g. .10 |
 | IPv6 | The router hands out public IPv6 addresses; off on the nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md)) |
 | DNS domain | `home.arpa` |

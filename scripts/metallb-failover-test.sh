@@ -6,14 +6,16 @@
 # It only reads the cluster, so it uses the read-only kubeconfig from runbook 04 by default.
 # Written for macOS's /bin/bash 3.2 and BSD tools (no bash 4 features, no GNU-only flags).
 #
-#   scripts/metallb-failover-test.sh              # test hello on 192.168.1.49
+#   scripts/metallb-failover-test.sh              # test hello by name through Traefik on 192.168.1.30
 #   scripts/metallb-failover-test.sh --dry-run    # everything except the reboot (30 s of probes)
 #   scripts/metallb-failover-test.sh --help
 set -u
 
-IP="192.168.1.49"
-NAMESPACE="hello"
-SERVICE="hello"
+# Traefik's Service holds the LAN address; the Host header picks hello behind it (runbook 07).
+IP="192.168.1.30"
+NAMESPACE="traefik"
+SERVICE="traefik"
+HOST="hello.lab.home.arpa"   # empty: request the bare IP (for a Service that serves it directly)
 MAX_SECONDS=600          # give up waiting after this long
 HEALTHY_STREAK=20        # this many 200s in a row (about 10 s) counts as recovered
 DRY_RUN=0
@@ -21,9 +23,10 @@ KC_FILE="${HOMELAB_READONLY_KUBECONFIG:-$HOME/.kube/homelab-claude.yaml}"
 
 usage() {
   cat <<EOF
-Usage: $0 [--ip IP] [--namespace NS] [--service NAME] [--max-seconds N] [--dry-run]
+Usage: $0 [--ip IP] [--host NAME] [--namespace NS] [--service NAME] [--max-seconds N] [--dry-run]
 
   --ip           LoadBalancer IP to test (default $IP)
+  --host         Host header to send, for a router like Traefik (default $HOST; "" for none)
   --namespace    namespace of the Service (default $NAMESPACE)
   --service      name of the Service (default $SERVICE)
   --max-seconds  stop waiting for recovery after N seconds (default $MAX_SECONDS)
@@ -37,6 +40,7 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --ip) IP="$2"; shift 2 ;;
+    --host) HOST="$2"; shift 2 ;;
     --namespace) NAMESPACE="$2"; shift 2 ;;
     --service) SERVICE="$2"; shift 2 ;;
     --max-seconds) MAX_SECONDS="$2"; shift 2 ;;
@@ -47,7 +51,13 @@ while [ $# -gt 0 ]; do
 done
 
 kc() { kubectl --kubeconfig="$KC_FILE" --request-timeout=3s "$@"; }
-probe() { curl -s -o /dev/null -w '%{http_code}' --max-time 1 "http://$IP/" 2>/dev/null; }
+probe() {
+  if [ -n "$HOST" ]; then
+    curl -s -o /dev/null -w '%{http_code}' --max-time 1 -H "Host: $HOST" "http://$IP/" 2>/dev/null
+  else
+    curl -s -o /dev/null -w '%{http_code}' --max-time 1 "http://$IP/" 2>/dev/null
+  fi
+}
 now() { date +%s; }
 
 # The node currently announcing the Service, from MetalLB's ServiceL2Status objects.
@@ -72,12 +82,12 @@ svc_ip=$(kc -n "$NAMESPACE" get svc "$SERVICE" -o jsonpath='{.status.loadBalance
 [ "$svc_ip" = "$IP" ] || die "Service $NAMESPACE/$SERVICE has external IP '${svc_ip:-none}', expected $IP"
 
 code=$(probe)
-[ "$code" = "200" ] || die "http://$IP/ answers '$code' before the test; fix that first"
+[ "$code" = "200" ] || die "http://$IP/${HOST:+ (Host: $HOST)} answers '$code' before the test; fix that first"
 
 OLD_NODE=$(announcer)
 [ -n "$OLD_NODE" ] || die "no MetalLB node announces $NAMESPACE/$SERVICE (kubectl -n metallb-system get servicel2statuses)"
 
-echo "Service:   $NAMESPACE/$SERVICE on http://$IP/ (answers 200)"
+echo "Service:   $NAMESPACE/$SERVICE on http://$IP/${HOST:+ (Host: $HOST)} (answers 200)"
 echo "Announcer: $OLD_NODE"
 if [ "$OLD_NODE" = "hl-node1" ]; then
   echo "Note:      hl-node1 is also the k3s server, so the API is down while it reboots."

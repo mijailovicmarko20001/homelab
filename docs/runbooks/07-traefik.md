@@ -135,7 +135,7 @@ Now that Traefik serves hello by name, hello's Service no longer needs a LAN add
 
 - make [`apps/hello/service-hello.yaml`](../../apps/hello/service-hello.yaml) a `ClusterIP` Service again, with no `metallb.io/loadBalancerIPs` annotation;
 - mark `.49` free in the [inventory](../hardware-inventory.md);
-- point [`scripts/metallb-failover-test.sh`](../../scripts/metallb-failover-test.sh) at Traefik (`192.168.1.30`, namespace and Service `traefik`), since `.49` is gone;
+- point [`scripts/metallb-failover-test.sh`](../../scripts/metallb-failover-test.sh) at Traefik (`192.168.1.30`, namespace and Service `traefik`), sending hello's name as the `Host` header, since `.49` is gone and the bare IP answers `404`;
 - commit the change.
 
 Then push:
