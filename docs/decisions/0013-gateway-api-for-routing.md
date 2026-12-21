@@ -25,6 +25,7 @@ Traefik's Ingress provider stays on for charts that only ship an Ingress, and it
 
 - Apps don't touch Traefik's settings: an app adds an `HTTPRoute` in its own namespace and names the shared Gateway as its parent.
 - The Gateway lets routes from any namespace attach (`from: All`). That's fine with one owner; a shared cluster would limit it with a label selector.
-- TLS comes later as a `websecure` listener on the same Gateway, with a certificate from cert-manager. cert-manager supports Gateway API, but only once it's switched on (`enableGatewayAPI: true` in its config).
+- Until cert-manager, the `websecure` listener passes TLS through untouched (a `TLSRoute`), for Argo CD, which brings its own certificate.
+- With cert-manager, Traefik ends TLS itself on the same Gateway, with a trusted certificate, and routes become `HTTPRoute`s again. Argo CD then has to serve plain HTTP behind Traefik (`server.insecure`), or Traefik would talk HTTP to a server that redirects to HTTPS. cert-manager supports Gateway API, but only once it's switched on (`enableGatewayAPI: true` in its config).
 - The CRD version follows k3s. Before a k3s upgrade, check that the Traefik release in use supports the Gateway API version the new k3s ships.
-- To reverse: turn off `providers.kubernetesGateway` in `infrastructure/traefik/values.yaml` and rewrite each `HTTPRoute` as an Ingress. That's about a dozen lines per app.
+- To reverse: turn off `providers.kubernetesGateway` in `infrastructure/traefik/values.yaml` and rewrite each `HTTPRoute` as an Ingress. That's about a dozen lines per app. A `TLSRoute` has no Ingress equivalent; it becomes Traefik's `IngressRouteTCP` with `tls.passthrough`.

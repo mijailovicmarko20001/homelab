@@ -74,7 +74,7 @@ Copy the generated password to the clipboard without printing it:
 klab -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d | pbcopy
 ```
 
-Open the UI through a port-forward (it runs until you press Ctrl+C, so use a second terminal tab):
+Open the UI through a port-forward (it runs until you press Ctrl+C, so use a second terminal tab). Once Traefik is up, <https://argocd.lab.home.arpa> works without one ([runbook 07](07-traefik.md), step 6).
 
 ```bash
 # on workstation

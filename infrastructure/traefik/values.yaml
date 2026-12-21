@@ -1,7 +1,8 @@
 # Helm values for Traefik (ADR-0003, ADR-0013), synced by Argo CD from clusters/homelab/apps/traefik.yaml:
 #   chart traefik 43.3.1 from https://traefik.github.io/charts, with the image pinned to Traefik v3.8.3 below
 # Routing is Gateway API first (ADR-0013): the chart creates the GatewayClass `traefik` and one shared
-# Gateway, and apps attach HTTPRoutes to it. The Gateway API CRDs come from k3s (v1.7.0), not this chart.
+# Gateway, and apps attach HTTPRoutes (or TLSRoutes, for passthrough on 443) to it.
+# The Gateway API CRDs come from k3s (v1.7.0), not this chart.
 
 # v3.8.3 fixes three security advisories; chart 43.3.1 still ships v3.8.2. Its migration notes
 # don't touch this setup. Drop this override when a chart release ships v3.8.3 or later.
@@ -54,7 +55,7 @@ providers:
   kubernetesCRD:
     enabled: true
 
-# The one shared Gateway (in the traefik namespace). HTTP only until cert-manager adds a websecure listener.
+# The one shared Gateway (in the traefik namespace).
 gateway:
   listeners:
     web:
@@ -62,6 +63,15 @@ gateway:
       protocol: HTTP
       # Lets HTTPRoutes in any namespace attach. The default (Same) only allows the traefik namespace,
       # and each app lives in its own namespace (CLAUDE.md conventions).
+      namespacePolicy:
+        from: All
+    # Port 443 (the Service maps it to 8443). Passthrough: Traefik reads only the hostname the client
+    # asks for (TLS SNI) and forwards the still-encrypted connection, so the app keeps its own
+    # certificate. For Argo CD until cert-manager; TLSRoutes attach here, not HTTPRoutes.
+    websecure:
+      port: 8443
+      protocol: TLS
+      mode: Passthrough
       namespacePolicy:
         from: All
 

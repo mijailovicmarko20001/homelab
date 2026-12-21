@@ -1,0 +1,25 @@
+# Routes to Argo CD's own UI through Traefik. Argo CD itself was installed by hand (runbook 05),
+# so only these routes come from Git; prune removes them if the folder is emptied.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-routes
+  namespace: argocd
+  annotations:
+    # After traefik (-8), whose Gateway the routes attach to.
+    argocd.argoproj.io/sync-wave: "-7"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: infrastructure/argocd/routes
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

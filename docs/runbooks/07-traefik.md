@@ -9,12 +9,14 @@ The files:
 | File | What it does |
 | --- | --- |
 | [`clusters/homelab/apps/traefik.yaml`](../../clusters/homelab/apps/traefik.yaml) | Application: the Traefik Helm chart, sync wave `-8`, namespace `traefik` with Pod Security `restricted` |
-| [`infrastructure/traefik/values.yaml`](../../infrastructure/traefik/values.yaml) | Helm values: 2 replicas spread over the nodes, Service on `192.168.1.30`, Gateway API on, resource limits |
+| [`infrastructure/traefik/values.yaml`](../../infrastructure/traefik/values.yaml) | Helm values: 2 replicas spread over the nodes, Service on `192.168.1.30`, Gateway API on with an HTTP listener and a TLS passthrough listener, resource limits |
 | [`apps/hello/httproute-hello.yaml`](../../apps/hello/httproute-hello.yaml) | The smoke test: `hello.lab.home.arpa` goes to the `hello` Service |
+| [`clusters/homelab/apps/argocd-routes.yaml`](../../clusters/homelab/apps/argocd-routes.yaml) | Application: Argo CD's routes, sync wave `-7` (step 6) |
+| [`infrastructure/argocd/routes/`](../../infrastructure/argocd/routes/) | A TLSRoute: `argocd.lab.home.arpa` passed through to Argo CD (step 6) |
 
 How it fits together:
 
-- The chart creates a **GatewayClass** `traefik` ("Traefik implements Gateways of this class") and one **Gateway**, `traefik-gateway` in the `traefik` namespace, with an HTTP listener `web`.
+- The chart creates a **GatewayClass** `traefik` ("Traefik implements Gateways of this class") and one **Gateway**, `traefik-gateway` in the `traefik` namespace, with an HTTP listener `web` and a TLS passthrough listener `websecure` (step 6).
 - Each app adds an **HTTPRoute** in its own namespace: "requests for this hostname go to this Service", with the shared Gateway as its parent.
 - Traefik watches both and routes accordingly. The Gateway API CRDs that define these kinds come with k3s (v1.7.0), not with the chart.
 
@@ -35,14 +37,14 @@ git log origin/main --oneline -1 -- clusters/homelab/apps/traefik.yaml
 
 ## 2. Watch Argo CD install it
 
-Within about 3 minutes, the root app creates the `traefik` Application (wave `-8`, after MetalLB). `hello` picks up its new HTTPRoute at the same time, and `claude-readonly` picks up read access to the new kinds.
+Within about 3 minutes, the root app creates the `traefik` Application (wave `-8`, after MetalLB), then `argocd-routes` (wave `-7`, step 6). `hello` picks up its new HTTPRoute at the same time, and `claude-readonly` picks up read access to the new kinds.
 
 ```bash
 # on workstation
-klab -n argocd get applications -w    # Ctrl+C once all six are Synced and Healthy
+klab -n argocd get applications -w    # Ctrl+C once all seven are Synced and Healthy
 ```
 
-Expect `traefik`, `metallb`, `metallb-config`, `claude-readonly`, `hello` and `root`, all `Synced` and `Healthy`. If one stays `OutOfSync` or `Degraded` for more than 5 minutes, `klab -n argocd describe application NAME` shows why (see also step 6).
+Expect `traefik`, `argocd-routes`, `metallb`, `metallb-config`, `claude-readonly`, `hello` and `root`, all `Synced` and `Healthy`. If one stays `OutOfSync` or `Degraded` for more than 5 minutes, `klab -n argocd describe application NAME` shows why (see also step 7).
 
 **Verify** Traefik itself:
 
@@ -92,7 +94,7 @@ curl -s --resolve hello.lab.home.arpa:80:192.168.1.30 http://hello.lab.home.arpa
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.1.30/
 ```
 
-**Verify:** the first command prints `<title>Welcome to nginx!</title>`. The second prints `404`: Traefik answered, but no route matches the bare IP. A timeout instead means the request never reached Traefik (see step 6).
+**Verify:** the first command prints `<title>Welcome to nginx!</title>`. The second prints `404`: Traefik answered, but no route matches the bare IP. A timeout instead means the request never reached Traefik (see step 7).
 
 Check that the route was accepted:
 
@@ -112,11 +114,11 @@ echo '192.168.1.30 hello.lab.home.arpa' | sudo tee -a /etc/hosts
 
 **Verify:** <http://hello.lab.home.arpa> shows the nginx welcome page. Your phone can't use this trick; it reaches hello by name once local DNS is set up.
 
-When that time comes, take the line out again (BSD `sed` needs the `.bak` suffix):
+When that time comes, take out every `*.lab.home.arpa` line again, including Argo CD's from step 6 (BSD `sed` needs the `.bak` suffix):
 
 ```bash
 # on workstation
-sudo sed -i.bak '/hello\.lab\.home\.arpa/d' /etc/hosts && sudo rm /etc/hosts.bak
+sudo sed -i.bak '/\.lab\.home\.arpa/d' /etc/hosts && sudo rm /etc/hosts.bak
 ```
 
 ## 4. See the request in Traefik's access log
@@ -162,7 +164,43 @@ curl -s -m 5 http://192.168.1.49 || echo "no answer on .49"
 - The request by name still prints the nginx title.
 - `.49` prints `no answer on .49`.
 
-## 6. If something is stuck
+## 6. Reach Argo CD by name (TLS passthrough)
+
+A port-forward to Argo CD dies whenever `hl-node1` restarts or the pod moves. A route through Traefik doesn't. Argo CD serves HTTPS itself, with a self-signed certificate. Traefik has no certificates yet (cert-manager is next), so it passes the encrypted connection through untouched:
+
+- The Gateway's second listener, `websecure` (port 443 on the Service, 8443 on the listener), is in `Passthrough` mode. Traefik reads only the hostname the browser asks for in the TLS handshake (SNI) and forwards the connection, still encrypted.
+- [`infrastructure/argocd/routes/tlsroute-argocd.yaml`](../../infrastructure/argocd/routes/tlsroute-argocd.yaml) is a `TLSRoute` (not an HTTPRoute: Traefik can't see inside the HTTP). It sends `argocd.lab.home.arpa` to the `argocd-server` Service on port 443.
+- The `argocd-routes` Application (wave `-7`) syncs that folder. Argo CD itself stays installed by hand ([runbook 05](05-argocd-bootstrap.md)).
+
+Your login stays encrypted all the way to Argo CD, and the browser shows the same certificate warning as with the port-forward. Unlike the port-forward, the login page is now reachable from any device on the home network, so the admin password is the only thing in front of Argo CD. With cert-manager, Traefik will end TLS itself with a trusted certificate, and this becomes an HTTPRoute.
+
+If you haven't pushed since step 5, push. Then wait for `argocd-routes` to be `Synced` and `Healthy`, and:
+
+```bash
+# on workstation
+klab -n traefik get gateway traefik-gateway -o jsonpath='{range .status.listeners[*]}{.name}: {.attachedRoutes} routes{"\n"}{end}'
+klab -n argocd get tlsroute argocd-server -o jsonpath='{range .status.parents[*].conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+curl -sk --resolve argocd.lab.home.arpa:443:192.168.1.30 https://argocd.lab.home.arpa/ | grep '<title>'
+openssl s_client -connect 192.168.1.30:443 -servername argocd.lab.home.arpa </dev/null 2>/dev/null | openssl x509 -noout -issuer
+```
+
+**Verify:**
+
+- The listeners show `web: 1 routes` and `websecure: 1 routes`.
+- The TLSRoute prints `Accepted=True Accepted` and `ResolvedRefs=True ResolvedRefs`.
+- `curl` prints `<title>Argo CD</title>` (`-k` accepts the self-signed certificate).
+- The issuer contains `O=Argo CD` (Argo CD's own certificate), not `CN=TRAEFIK DEFAULT CERT`. That shows Traefik passed the connection through instead of answering it.
+
+To use it in the Mac's browser, add the name to `/etc/hosts` like hello's:
+
+```bash
+# on workstation
+echo '192.168.1.30 argocd.lab.home.arpa' | sudo tee -a /etc/hosts
+```
+
+**Verify:** <https://argocd.lab.home.arpa> shows the certificate warning, then Argo CD's login page once you accept it. Log in as `admin`. A reboot of either node no longer means a new port-forward: the page comes back once Argo CD and Traefik are running again.
+
+## 7. If something is stuck
 
 - **The `traefik` app is `Degraded` with no pods**: `klab -n traefik get events --sort-by=.lastTimestamp | tail` and look for `FailedCreate`. A message with `violates PodSecurity "restricted"` means a values change broke the pod's security settings. Undo it in Git.
 - **`EXTERNAL-IP` stays `<pending>`**: `klab -n traefik describe svc traefik` shows MetalLB's reason. Check that the annotation names `192.168.1.30` and that the address is in the pool.
@@ -171,13 +209,13 @@ curl -s -m 5 http://192.168.1.49 || echo "no answer on .49"
   - `NotAllowedByListeners` means the Gateway's listener doesn't allow routes from the `hello` namespace (`namespacePolicy` in the values).
   - `NoMatchingParent` means the `parentRefs` name, namespace or `sectionName` doesn't match the Gateway.
 - **`404` with the hostname**: the `Host` the request sent doesn't match `hostnames` in the HTTPRoute. Check the spelling in both places.
+- **`https://argocd.lab.home.arpa` shows `TRAEFIK DEFAULT CERT` and a `404`**: no TLSRoute matched, so Traefik answered itself. Check the TLSRoute's conditions (step 6) and that `hostnames` matches the name you typed. `NotAllowedByListeners` on a TLSRoute means it named a listener that isn't `TLS` with `Passthrough`, or one that doesn't allow the `argocd` namespace.
 - **Both Traefik pods on one node** (for example after a node reboot): the spread rule is a preference, not a requirement, so that a single node can run both. Move one back with `klab -n traefik rollout restart deployment traefik`.
 
-## 7. Record it
+## 8. Record it
 
 - Tick **Traefik** in Phase 4 of the [plan](../plan.md).
-- Update [`docs/architecture.md`](../architecture.md): web apps are reached by name through Traefik on `192.168.1.30`, routed by HTTPRoutes.
-- Update [`docs/networking.md`](../networking.md): its walk-throughs use `hello` on `.49`; they become a request through Traefik on `.30`.
-- Update the [inventory](../hardware-inventory.md): `.30` Traefik is in use, not planned.
+- Update [`docs/architecture.md`](../architecture.md): web apps are reached by name through Traefik on `192.168.1.30`, routed by HTTPRoutes, and the Argo CD UI by TLS passthrough.
+- Update [`docs/networking.md`](../networking.md): its walk-throughs use `hello` on `.49`; they become a request through Traefik on `.30`. The Argo CD UI is reached through Traefik, not only a port-forward; `.30` is in use, not planned; and the sync-wave table gains `-8` (`traefik`) and `-7` (`argocd-routes`).
 - Write a journal entry for the day.
 - Commit, and push.

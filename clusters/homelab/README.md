@@ -10,6 +10,7 @@ Phases 3-4. The GitOps entry point: the Argo CD app-of-apps ([ADR-0005](../../do
 | `-10` | `metallb` (the chart) |
 | `-9` | `metallb-config` (its IP pool; needs MetalLB's CRDs and webhook) |
 | `-8` | `traefik` (the chart; its Service needs MetalLB's pool for `192.168.1.30`) |
-| `-7` and up | the next Phase 4 components, in plan order |
+| `-7` | `argocd-routes` (Argo CD's UI through Traefik; attaches to Traefik's Gateway) |
+| `-6` and up | the next Phase 4 components, in plan order |
 | `-1` | `claude-readonly` |
 | `0` | apps (`hello`) |
