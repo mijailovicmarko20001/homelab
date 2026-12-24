@@ -14,5 +14,6 @@ New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of a
 | 05 | [Bootstrap Argo CD](05-argocd-bootstrap.md) | 3 |
 | 06 | [MetalLB](06-metallb.md) | 4 |
 | 07 | [Traefik](07-traefik.md) | 4 |
+| 08 | [Temporary desktop workload on hl-node1](08-temporary-desktop.md) | side quest |
 
-Next ones (to write as we get there): 08 cert-manager, ...
+Next ones (to write as we get there): 09 cert-manager, ...

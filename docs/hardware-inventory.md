@@ -17,7 +17,7 @@ cp docs/hardware-inventory.local.example.md docs/hardware-inventory.local.md
 | CPU | Intel Core i7-10610U (4 cores, 8 threads) | Intel Core i5-10310U (4 cores, 8 threads) | |
 | RAM | 32 GB (Linux shows 30 GiB; firmware and the integrated GPU reserve the rest) | 16 GB (15 GiB usable) | |
 | Disk | 512 GB NVMe, Micron MTFDHBA512TDV | 512 GB NVMe, Samsung PM981a (MZVLB512HBJQ) | |
-| Role (now) | k3s server | k3s agent | - |
+| Role (now) | k3s server; temporarily also a remote desktop ([runbook 08](runbooks/08-temporary-desktop.md)) | k3s agent | - |
 | Role (Phase 8) | k3s server | k3s server | k3s server |
 | OS | Debian 13 | Debian 13 | Debian 13 |
 | k3s version | v1.37.3+k3s1 (installed 2026-12-15) | v1.37.3+k3s1 (installed 2026-12-17) | |

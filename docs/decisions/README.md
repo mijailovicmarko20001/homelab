@@ -17,3 +17,4 @@ One short file per decision. Copy [0000-template.md](0000-template.md), take the
 | [0011](0011-ipv6-off-on-nodes.md) | IPv6 off on the nodes | accepted | 2026-12-15 |
 | [0012](0012-claude-readonly-cluster-identity.md) | Read-only cluster identity for Claude | accepted | 2026-12-18 |
 | [0013](0013-gateway-api-for-routing.md) | Gateway API for HTTP routing through Traefik | accepted | 2026-12-21 |
+| [0014](0014-temporary-desktop-on-hl-node1.md) | Temporary desktop workload on hl-node1, next to k3s | accepted | 2026-12-24 |
