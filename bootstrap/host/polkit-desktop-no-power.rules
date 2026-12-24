@@ -1,0 +1,20 @@
+// Installed by runbook 08 (temporary desktop, ADR-0014) to /etc/polkit-1/rules.d/.
+// hl-node1 is the cluster's only control plane. polkit lets a user at the laptop's own keyboard
+// (an "active local" session) power off, reboot or suspend without a password, so the desktop's
+// Shut Down button would stop the cluster. This says no to anyone outside the sudo group;
+// admins keep polkit's default behaviour.
+polkit.addRule(function (action, subject) {
+  var blocked = [
+    "org.freedesktop.login1.power-off",
+    "org.freedesktop.login1.reboot",
+    "org.freedesktop.login1.halt",
+    "org.freedesktop.login1.suspend",
+    "org.freedesktop.login1.hibernate"
+  ];
+  for (var i = 0; i < blocked.length; i++) {
+    // A prefix match also covers the -multiple-sessions and -ignore-inhibit variants.
+    if (action.id.indexOf(blocked[i]) === 0 && !subject.isInGroup("sudo")) {
+      return polkit.Result.NO;
+    }
+  }
+});

@@ -36,11 +36,11 @@ Solid lines are cables and the dotted line is the Mac's Wi-Fi. The dotted arrows
 - **IPv4 only.** The router hands out public IPv6 addresses, so IPv6 is switched off on the nodes ([ADR-0011](decisions/0011-ipv6-off-on-nodes.md)). From the internet, the nodes are hidden behind the router's NAT like any other home device.
 - **Nothing in the lab is reachable from outside the home network**, and nothing listens for the internet. That changes only if remote access is added (Phase 7, Tailscale).
 
-Other addresses, all below `.100`: `.30`-`.49` is MetalLB's pool, where services get their LAN addresses (`.49` is `hello`, `.30` is kept for Traefik). Reserved for later: `.10` for the API's virtual IP (Phase 8) and `.13`-`.19` for more nodes. The [inventory](hardware-inventory.md) is the source of truth for every address.
+Other addresses, all below `.100`: `.30`-`.49` is MetalLB's pool, where services get their LAN addresses (`.30` is Traefik; `.31`-`.49` are free). Reserved for later: `.10` for the API's virtual IP (Phase 8) and `.13`-`.19` for more nodes. The [inventory](hardware-inventory.md) is the source of truth for every address.
 
 ## The nodes (host layer)
 
-Both nodes are ThinkPad T14s laptops running headless Debian 13 (hl-node1 temporarily also hosts a remote desktop, [runbook 08](runbooks/08-temporary-desktop.md)), set up by [runbook 02](runbooks/02-node-prep.md) and [`node-prep.sh`](../bootstrap/host/node-prep.sh) ([ADR-0010](decisions/0010-node-prep-script.md)). Each setting comes from a file in [`bootstrap/host/`](../bootstrap/host/):
+Both nodes are ThinkPad T14s laptops running headless Debian 13 (hl-node1 temporarily also has a desktop for a second user, used at the laptop itself, [runbook 08](runbooks/08-temporary-desktop.md)), set up by [runbook 02](runbooks/02-node-prep.md) and [`node-prep.sh`](../bootstrap/host/node-prep.sh) ([ADR-0010](decisions/0010-node-prep-script.md)). Each setting comes from a file in [`bootstrap/host/`](../bootstrap/host/):
 
 | Setting | Why |
 | --- | --- |
@@ -157,7 +157,7 @@ flowchart LR
 | Admin kubeconfig | hl-node1 `/etc/rancher/k3s/k3s.yaml`; Mac `~/.kube/homelab.yaml` | full admin rights; never in this repo |
 | Claude's kubeconfig | Mac `~/.kube/homelab-claude.yaml` | read-only, no Secrets ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)); token revocable by deleting its Secret |
 | Argo CD admin password | the owner's password manager | set in the UI; the generated `argocd-initial-admin-secret` is deleted (runbook 05) |
-| SSH key | Mac `~/.ssh/id_ed25519_homelab` (passphrase in the Keychain) | the nodes accept only this key (plus the temporary desktop user's own key on hl-node1, [runbook 08](runbooks/08-temporary-desktop.md)) |
+| SSH key | Mac `~/.ssh/id_ed25519_homelab` (passphrase in the Keychain) | the nodes accept only this key (plus, on hl-node1, the temporary desktop user's own key if they use remote access; their password works only at the laptop's keyboard, [runbook 08](runbooks/08-temporary-desktop.md)) |
 | Volumes | `local-path-provisioner`: a folder on the node's own disk | no replication until Longhorn (Phase 4) |
 | Desired state of the cluster | this repo, `main` on GitHub | what Argo CD syncs; a change not pushed doesn't exist for it |
 | Everything else | this repo | host files, configs, runbooks, decisions |
@@ -178,6 +178,6 @@ The Mac is where everything is driven from: SSH to the nodes, `klab` for the clu
 - **MetalLB Layer 2 failover isn't seamless.** One node answers for each address. When it goes down the address moves within a second, but requests to pods on the dead node fail until Kubernetes notices. Rebooting hl-node1 (announcer and API server) gave about a minute of mixed failures (measured 2026-12-20, runbook 06).
 - **Argo CD is installed by hand** (Helm) and doesn't manage itself, so its own upgrades are runbook steps, not commits.
 - **The Argo CD UI has no proper address yet**: only a port-forward and a self-signed certificate until Traefik and cert-manager (Phase 4).
-- **hl-node1 is temporarily shared with a desktop workload** (Vivado in a container, [ADR-0014](decisions/0014-temporary-desktop-on-hl-node1.md)). User sessions are capped at 16 GB and k3s has CPU priority, but disk writes aren't limited, so heavy builds can slow etcd. [Runbook 08](runbooks/08-temporary-desktop.md) checks for that and removes it all afterwards.
+- **hl-node1 is temporarily shared with a desktop workload** (Vivado in a container, [ADR-0014](decisions/0014-temporary-desktop-on-hl-node1.md)). User sessions are capped at 16 GB and k3s has CPU priority, but disk writes aren't limited, so heavy builds can slow etcd. The desktop can't power off the node, but someone at the laptop can still press its power button. [Runbook 08](runbooks/08-temporary-desktop.md) checks for that and removes it all afterwards.
 - **The admin kubeconfig can still change anything by hand.** Self-heal undoes it for what Argo CD manages; the rule is to use it for debugging only.
 - **GitHub is a dependency.** If it's unreachable, nothing new syncs; what's running keeps running.

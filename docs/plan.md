@@ -126,8 +126,8 @@ Doing this before Phase 7 means the rebuild drill happens before anything precio
 
 Not part of the roadmap and don't change the current phase.
 
-- [ ] Temporary desktop workload with Vivado on `hl-node1`, next to k3s ([ADR-0014](decisions/0014-temporary-desktop-on-hl-node1.md), [runbook 08](runbooks/08-temporary-desktop.md)): set up
-- [ ] ... and removed again (runbook 08 step 14), before any rebuild of `hl-node1` (Phase 6's optional full rebuild)
+- [x] Temporary desktop workload with Vivado on `hl-node1`, next to k3s ([ADR-0014](decisions/0014-temporary-desktop-on-hl-node1.md), [runbook 08](runbooks/08-temporary-desktop.md)): set up
+- [ ] ... and removed again (runbook 08 step 17), before any rebuild of `hl-node1` (Phase 6's optional full rebuild)
 
 ## Repo tooling track
 

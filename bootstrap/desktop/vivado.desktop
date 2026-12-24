@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Runbook 08: a menu entry and desktop icon for the second user. It starts Vivado through the
+# wrapper in ~/.local/bin, which runs it inside the Ubuntu 18.04 container. Vivado's own installer
+# shortcuts stay off, because they would start it on Debian 13, outside the container.
+Type=Application
+Name=Vivado 2020.1
+Comment=Vivado in its Ubuntu 18.04 container (runbook 08)
+# Start in ~/projects so Vivado's log and journal files land there, not in the home folder.
+Exec=sh -c 'cd "$HOME/projects" && exec "$HOME/.local/bin/vivado"'
+Icon=applications-engineering
+Terminal=false
+Categories=Development;Electronics;

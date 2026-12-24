@@ -42,6 +42,7 @@ Newest first.
 
 | Date | Topic |
 | --- | --- |
+| [2026-12-24](2026-12-24-temporary-desktop.md) | A temporary desktop with Vivado on hl-node1 |
 | [2026-12-20](2026-12-20-metallb.md) | Phase 3 closed, MetalLB in Layer 2 mode |
 | [2026-12-18](2026-12-18-argocd-bootstrap.md) | Argo CD bootstrap |
 | [2026-12-18](2026-12-18-claude-readonly-identity.md) | A read-only cluster identity for Claude |
