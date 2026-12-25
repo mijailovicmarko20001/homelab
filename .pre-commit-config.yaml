@@ -1,7 +1,8 @@
 # Git pre-commit hooks (ADR-0007). Install once per clone: `pre-commit install`.
 # Run by hand on everything: `pre-commit run --all-files`.
-# The same command is what CI will run later (ADR-0008), so local and CI checks stay identical.
-# Versions are pinned (rule 5); bump them with `pre-commit autoupdate`.
+# CI runs the same command on every pull request (.github/workflows/checks.yml, ADR-0008), with one
+# exception: the gitleaks hook scans only staged changes, so CI skips it and scans the whole history instead.
+# Versions are pinned (rule 5); Renovate proposes bumps (.github/renovate.json), or run `pre-commit autoupdate`.
 
 repos:
   # Secret scanning: blocks the commit if a staged change looks like a secret.
@@ -28,6 +29,15 @@ repos:
     rev: v1.38.0
     hooks:
       - id: yamllint
+
+  # GitHub Actions workflows: syntax, expressions, unknown inputs and job references (runbook 09).
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+        # actionlint runs shellcheck on `run:` scripts only if it finds one on the PATH. GitHub's runners
+        # have it and the Mac may not, so it's off here to keep local and CI results the same.
+        args: [-shellcheck=]
 
   # Kubernetes schema checks: every manifest Argo CD will sync must be valid for our cluster version.
   # kubeconform ships no pre-commit hook, so this one is local; pre-commit builds the pinned

@@ -1,0 +1,137 @@
+# Advisory agent review on pull requests (ADR-0008, runbook 09).
+# Claude Code runs headless (`claude -p`) as the repo-consistency-reviewer, with read-only tools, on the
+# owner's personal Pro plan. Its report becomes a PR comment. It never blocks a merge: it isn't a required
+# check, because the same change can get a different review on another run.
+name: agent-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # Only what the reviewer knows how to judge. Every run uses the Pro plan's usage limits, which are
+    # shared with interactive Claude use.
+    paths:
+      - "docs/**"
+      - "bootstrap/**"
+      - "clusters/**"
+      - "infrastructure/**"
+      - "apps/**"
+      - "scripts/**"
+      - "CLAUDE.md"
+      - ".claude/**"
+      - ".github/**"
+      - ".pre-commit-config.yaml"
+
+# Nothing by default; each job asks for exactly what it needs.
+permissions: {}
+
+# A new push to the pull request cancels the review of the older commit.
+concurrency:
+  group: agent-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=npm depName=@anthropic-ai/claude-code
+  CLAUDE_CODE_VERSION: "2.1.358"
+
+jobs:
+  review:
+    name: review
+    # Only the owner's own, non-draft pull requests from this repo. Forks never get secrets anyway.
+    # Renovate's pull requests carry upstream release notes (text written by strangers), so they get
+    # the deterministic checks only.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read   # this job's token can't write anything, even if the agent were tricked into using it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0               # the reviewer reads git history and diffs against the base
+          persist-credentials: false   # no job token left in .git/config for the agent to find
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install Claude Code (pinned)
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      - name: Review the change
+        env:
+          # From `claude setup-token` on the owner's personal Pro account. Only this step sees it.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          : "${CLAUDE_CODE_OAUTH_TOKEN:?the CLAUDE_CODE_OAUTH_TOKEN secret is missing (runbook 09)}"
+          out="$RUNNER_TEMP/review"
+          mkdir -p "$out"
+          prompt=$(sed -e "s/@BASE_SHA@/${BASE_SHA}/g" -e "s/@HEAD_SHA@/${HEAD_SHA}/g" .github/agent-review-prompt.md)
+
+          # dontAsk refuses every tool that isn't listed in --allowedTools; --disallowedTools is a second
+          # layer, and deny rules win over allow rules.
+          # - /proc is denied because a process's environment (and so the token) can be read there, also
+          #   through git (`git diff --no-index /proc/self/environ ...`).
+          # - --output would let git write files.
+          claude -p "$prompt" \
+            --model sonnet \
+            --max-turns 40 \
+            --permission-mode dontAsk \
+            --allowedTools "Read" "Grep" "Glob" \
+              "Bash(git diff)" "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" \
+              "Bash(git ls-files)" "Bash(git ls-files *)" "Bash(git check-ignore *)" "Bash(git status)" \
+            --disallowedTools "Write" "Edit" "NotebookEdit" "WebFetch" "WebSearch" "Agent" \
+              "Read(//proc/**)" "Read(//sys/**)" "Grep(//proc/**)" "Glob(//proc/**)" \
+              "Bash(*/proc/*)" "Bash(*--no-index*)" "Bash(*--output*)" \
+            --output-format text > "$out/raw.md"
+
+          # Last check before anything leaves this job: the report must not contain the token.
+          if grep -qF -- "$CLAUDE_CODE_OAUTH_TOKEN" "$out/raw.md" || grep -qE 'sk-ant-[A-Za-z0-9_-]{10,}' "$out/raw.md"; then
+            echo "::error::The review contains what looks like a token, so it won't be posted."
+            exit 1
+          fi
+
+          {
+            echo "### Agent review (advisory)"
+            echo
+            echo "Claude Code as the \`repo-consistency-reviewer\`, read-only, on commit ${HEAD_SHA:0:7}."
+            echo "It never blocks a merge; the required checks are in the \`checks\` workflow."
+            echo
+            cat "$out/raw.md"
+          } > "$out/review.md"
+          cat "$out/review.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # The comment is posted by a separate job, so the job that ran the agent never holds a token
+      # that can write.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: review
+          path: ${{ runner.temp }}/review/review.md
+          retention-days: 7
+
+  comment:
+    name: comment
+    needs: review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: review
+          path: ${{ runner.temp }}/review
+
+      - name: Post or update the PR comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          body="$RUNNER_TEMP/review/review.md"
+          # One comment per pull request, updated on each push, instead of a new one every time.
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --edit-last --body-file "$body" \
+            || gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$body"

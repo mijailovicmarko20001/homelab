@@ -7,6 +7,8 @@
 # v3.8.3 fixes three security advisories; chart 43.3.1 still ships v3.8.2. Its migration notes
 # don't touch this setup. Drop this override when a chart release ships v3.8.3 or later.
 image:
+  # The chart sets the repository; this comment tells Renovate which image the bare tag belongs to.
+  # renovate: datasource=docker depName=docker.io/traefik
   tag: v3.8.3
 
 # Two replicas, one per node, so either laptop can take the traffic (see the Service below).

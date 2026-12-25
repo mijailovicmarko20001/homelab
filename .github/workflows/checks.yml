@@ -1,0 +1,84 @@
+# Deterministic checks on every pull request and on main (ADR-0008, runbook 09).
+# Both jobs are required status checks in the main ruleset (.github/rulesets/main.json), so a change
+# that fails them can't be merged. No `paths:` filter on purpose: a required check that never starts
+# leaves every pull request that skips those paths waiting forever.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The job token can only read the repo; nothing here writes back.
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run that's now out of date.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+  # renovate: datasource=pypi depName=pre-commit
+  PRE_COMMIT_VERSION: "4.7.0"
+  # renovate: datasource=github-releases depName=gitleaks/gitleaks
+  GITLEAKS_VERSION: "v8.30.0"
+  # SHA-256 of gitleaks_<version>_linux_x64.tar.gz, from that release's checksums file.
+  # Renovate can't compute it, so a gitleaks bump fails here until this line is updated too (runbook 09).
+  GITLEAKS_SHA256: "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"
+
+jobs:
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false   # don't leave the job token in .git/config
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install pre-commit
+        run: pip install "pre-commit==${PRE_COMMIT_VERSION}"
+
+      # Hook environments (yamllint, kubeconform, actionlint, ...) take a minute or two to build; reuse them
+      # until the hook config or the Python version changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-py${{ env.PYTHON_VERSION }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Run every hook on every file
+        env:
+          # The gitleaks hook scans only staged changes, and nothing is staged in CI: it would pass
+          # without reading anything. The gitleaks job below does the real scan.
+          SKIP: gitleaks
+        run: pre-commit run --all-files --show-diff-on-failure --color always
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0               # the whole history: a secret committed and deleted later is still public
+          persist-credentials: false
+
+      - name: Install gitleaks (pinned, checksum verified)
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLo gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo install -m 755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan every commit
+        run: gitleaks git . --config .gitleaks.toml --redact --no-banner --verbose

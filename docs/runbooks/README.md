@@ -15,5 +15,6 @@ New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of a
 | 06 | [MetalLB](06-metallb.md) | 4 |
 | 07 | [Traefik](07-traefik.md) | 4 |
 | 08 | [Temporary desktop workload on hl-node1](08-temporary-desktop.md) | side quest |
+| 09 | [CI: required checks, Renovate and an agent review](09-ci.md) | repo tooling |
 
-Next ones (to write as we get there): 09 cert-manager, ...
+Next ones (to write as we get there): 10 cert-manager, ...

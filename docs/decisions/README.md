@@ -11,7 +11,7 @@ One short file per decision. Copy [0000-template.md](0000-template.md), take the
 | [0005](0005-gitops-tool.md) | GitOps tool: Argo CD or Flux | accepted | 2026-12-17 |
 | [0006](0006-laptop-power-and-lid.md) | Laptops run lid-closed with battery capped at 80% | accepted | 2026-12-08 |
 | [0007](0007-secret-scanning.md) | Scan for secrets at write time and at commit time | accepted | 2026-12-08 |
-| [0008](0008-agents-in-ci.md) | AI agents in the CI/CD pipeline | proposed | 2026-12-08 |
+| [0008](0008-agents-in-ci.md) | AI agents in the CI/CD pipeline | accepted | 2026-12-25 |
 | [0009](0009-static-node-ips.md) | Static node IPs because the provider's router is locked | accepted | 2026-12-12 |
 | [0010](0010-node-prep-script.md) | Node prep script until Ansible | accepted | 2026-12-14 |
 | [0011](0011-ipv6-off-on-nodes.md) | IPv6 off on the nodes | accepted | 2026-12-15 |
