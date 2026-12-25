@@ -60,7 +60,7 @@ That's the case for [ADR-0008](../decisions/0008-agents-in-ci.md)'s split: deter
 - **Claude Code's own log flagged two deny rules as useless.** `Grep(//proc/**)` and `Glob(//proc/**)` do nothing, because `Read(//proc/**)` already covers every tool that reads files. Removed.
 - **Usage reporting** was added to the review. Its first real run: 9 turns, an API-price equivalent of $0.28. How much of the Pro plan's limits that used isn't visible to the job, so the report says so instead of guessing.
 - **Pull request #1 was merged as a merge commit,** because the ruleset wasn't on yet. From then on the ruleset allows squash merges only.
-- **Renovate's first scan** found all five kinds of dependency (`argocd`, `github-actions`, `kubernetes`, `pre-commit`, `regex`). Its first proposals wait for Monday's schedule: gitleaks v8.30.1 (grouped across the hook and CI, as configured), nginx 1.31.11, Node 26 and the `ubuntu-26.04` runner. The Traefik chart 43.4.0 waits out the 3-day minimum release age.
+- **Renovate's first scan** found all five kinds of dependency (`argocd`, `github-actions`, `kubernetes`, `pre-commit`, `regex`). Its first proposals wait for Monday's schedule: gitleaks v8.30.1 (grouped across the hook and CI, as configured), nginx 1.31.11 (since limited to nginx's stable line, so 1.30.9 instead), Node 26 and the `ubuntu-26.04` runner. The Traefik chart 43.4.0 waits out the 3-day minimum release age.
 
 ## What broke and how I fixed it
 
