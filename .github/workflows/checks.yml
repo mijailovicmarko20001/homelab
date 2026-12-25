@@ -27,7 +27,7 @@ env:
   GITLEAKS_VERSION: "v8.30.1"
   # SHA-256 of gitleaks_<version>_linux_x64.tar.gz, from that release's checksums file.
   # Renovate can't compute it, so a gitleaks bump fails here until this line is updated too (runbook 09).
-  GITLEAKS_SHA256: "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 
 jobs:
   pre-commit:
