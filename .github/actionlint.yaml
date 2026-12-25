@@ -1,0 +1,7 @@
+# actionlint settings (the hook in .pre-commit-config.yaml reads this file by itself).
+self-hosted-runner:
+  # Despite the key's name, ubuntu-26.04 is a GitHub-hosted runner: it's what ubuntu-latest points to
+  # (github.com/actions/runner-images). actionlint v1.7.12 predates it and rejects the label as unknown.
+  # Remove this once a newer actionlint, proposed by Renovate, knows the label.
+  labels:
+    - ubuntu-26.04
