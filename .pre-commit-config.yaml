@@ -7,7 +7,7 @@
 repos:
   # Secret scanning: blocks the commit if a staged change looks like a secret.
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.0
+    rev: v8.30.1
     hooks:
       - id: gitleaks
 
