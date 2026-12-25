@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: nginx
-          image: nginx:1.28.3    # pinned to a patch release (CLAUDE.md rule 5)
+          image: nginx:1.30.9    # pinned to a patch release (CLAUDE.md rule 5)
           ports:
             - name: http
               containerPort: 80
