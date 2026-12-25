@@ -139,11 +139,11 @@ Not tied to a phase; do these when they help. Order matters within the track.
 - [x] Agent: `repo-consistency-reviewer` (`.claude/agents/`)
 - [x] Use the reviewer before commits for a few weeks; note in the [journal](journal/2026-12-25-ci-and-agent-review.md) what it catches and what it misses
 - [x] Decide [ADR-0008](decisions/0008-agents-in-ci.md): how agents fit in CI/CD (deterministic gate, advisory `claude -p` review)
-- [ ] Then, per ADR-0008 ([runbook 09](runbooks/09-ci.md)):
-  - [ ] GitHub secret scanning and push protection
-  - [ ] `checks` workflow (pre-commit, full-history gitleaks) and the `main` ruleset requiring it
-  - [ ] Renovate for pinned versions
-  - [ ] Agent review on pull requests, with a token from the personal Pro plan
+- [x] Then, per ADR-0008 ([runbook 09](runbooks/09-ci.md)):
+  - [x] GitHub secret scanning and push protection
+  - [x] `checks` workflow (pre-commit, full-history gitleaks) and the `main` ruleset requiring it
+  - [x] Renovate for pinned versions
+  - [x] Agent review on pull requests, with a token from the personal Pro plan
 
 ---
 
