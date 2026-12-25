@@ -137,9 +137,13 @@ Not tied to a phase; do these when they help. Order matters within the track.
 - [x] Claude Code local permissions: read-only `kubectl` allowed, credentials denied, changes denied since Phase 3 (asked before) ([runbook 00](runbooks/00-workstation-setup.md#4-claude-code-settings-for-this-repo))
 - [x] Skills: `/new-adr`, `/new-runbook` (`.claude/skills/`)
 - [x] Agent: `repo-consistency-reviewer` (`.claude/agents/`)
-- [ ] Use the reviewer before commits for a few weeks; note in the [journal](journal/README.md) what it catches and what it misses
-- [ ] Decide [ADR-0008](decisions/0008-agents-in-ci.md): how agents fit in CI/CD (needs the repo on GitHub)
-- [ ] Then, per ADR-0008: CI workflow running `pre-commit run --all-files`, GitHub push protection, Renovate for pinned versions, agent review on PRs
+- [x] Use the reviewer before commits for a few weeks; note in the [journal](journal/2026-12-25-ci-and-agent-review.md) what it catches and what it misses
+- [x] Decide [ADR-0008](decisions/0008-agents-in-ci.md): how agents fit in CI/CD (deterministic gate, advisory `claude -p` review)
+- [ ] Then, per ADR-0008 ([runbook 09](runbooks/09-ci.md)):
+  - [ ] GitHub secret scanning and push protection
+  - [ ] `checks` workflow (pre-commit, full-history gitleaks) and the `main` ruleset requiring it
+  - [ ] Renovate for pinned versions
+  - [ ] Agent review on pull requests, with a token from the personal Pro plan
 
 ---
 
@@ -148,4 +152,3 @@ Not tied to a phase; do these when they help. Order matters within the track.
 - Secrets: Sealed Secrets (simplest) vs SOPS+age (works outside the cluster too)
 - Domain: buy one for real TLS certs, or stay on `home.arpa` with an internal CA
 - Backup target for Velero: what off-cluster storage is available
-- Agents in CI/CD: deterministic gate only, or an advisory agent review too, and via the GitHub Action or headless `claude -p` ([ADR-0008](decisions/0008-agents-in-ci.md))

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "schedule:weekly"
+  ],
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 5,
+  "argocd": {
+    "managerFilePatterns": ["/^clusters/homelab/apps/.+\\.yaml$/"]
+  },
+  "kubernetes": {
+    "managerFilePatterns": ["/^apps/.+\\.yaml$/"]
+  },
+  "pre-commit": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions marked with a '# renovate:' comment on the line above",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/",
+        "/^infrastructure/.+/values\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\n\\s*[A-Za-z_]+:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "gitleaks is pinned twice (pre-commit hook and CI job); bump both together",
+      "matchPackageNames": ["gitleaks/gitleaks"],
+      "groupName": "gitleaks",
+      "prBodyNotes": [
+        "The `gitleaks` check fails until `GITLEAKS_SHA256` in `.github/workflows/checks.yml` matches the new release's `linux_x64` checksum (runbook 09)."
+      ]
+    }
+  ]
+}

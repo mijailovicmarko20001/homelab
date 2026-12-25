@@ -18,7 +18,7 @@ For the git hook, the hook runner is a sub-choice. The **pre-commit framework** 
 
 ## Decision
 
-Layers 1 + 2 + 3 now, layer 4 when the repo is on GitHub (part of [ADR-0008](0008-agents-in-ci.md)):
+Layers 1 + 2 + 3 now, layer 4 when the repo is on GitHub ([runbook 09](../runbooks/09-ci.md) step 1, part of [ADR-0008](0008-agents-in-ci.md)):
 
 - `.gitignore` for known secret file names.
 - gitleaks via the pre-commit framework (`.pre-commit-config.yaml`), with lab-specific rules for k3s tokens and kubeconfig client keys in `.gitleaks.toml`.
@@ -28,7 +28,7 @@ Layers 1 + 2 + 3 now, layer 4 when the repo is on GitHub (part of [ADR-0008](000
 ## Consequences
 
 - Every clone needs `pre-commit install` once ([runbook 00](../runbooks/00-workstation-setup.md)); without it, only `.gitignore` protects commits.
-- One rules file (`.gitleaks.toml`) serves both hooks and, later, CI.
+- One rules file (`.gitleaks.toml`) serves both hooks and CI's scan of the whole history ([runbook 09](../runbooks/09-ci.md)).
 - The Claude hook only sees Claude's Write and Edit tools. A file Claude creates through a shell command (`echo ... > file`) isn't scanned until the git hook runs at commit time.
 - `git commit --no-verify` skips the git hook. Never use it to get past a gitleaks finding; fix the content or add a reviewed allowlist entry instead.
 - False positives are possible. Handle them with an `[allowlist]` in `.gitleaks.toml`, never by turning a hook off.

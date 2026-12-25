@@ -29,7 +29,7 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 ├── README.md                 # You are here
 ├── .gitignore                # Secret file names Git must never pick up
 ├── .gitleaks.toml            # Secret-scanning rules (used by both hooks below)
-├── .pre-commit-config.yaml   # Git pre-commit hooks: gitleaks, yamllint, hygiene
+├── .pre-commit-config.yaml   # Git pre-commit hooks: gitleaks, yamllint, kubeconform, actionlint, hygiene
 ├── .yamllint.yaml            # YAML style rules
 ├── .claude/
 │   ├── settings.json         # Claude Code hook: scan every edit for secrets
@@ -37,6 +37,10 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 │   ├── hooks/                # Hook scripts
 │   ├── skills/               # /new-adr, /new-runbook
 │   └── agents/               # repo-consistency-reviewer
+├── .github/
+│   ├── workflows/            # CI: required checks, and the advisory agent review (ADR-0008)
+│   ├── rulesets/             # Rules for main (applied with gh api, runbook 09)
+│   └── renovate.json         # Which pinned versions Renovate keeps up to date
 ├── docs/
 │   ├── architecture.md       # How the lab works end to end: network, nodes, cluster, credentials
 │   ├── networking.md         # Networking in depth: LAN, ARP, k3s, Services, kube-proxy, MetalLB
