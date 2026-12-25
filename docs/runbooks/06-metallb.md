@@ -12,7 +12,7 @@ The files:
 | [`infrastructure/metallb/values.yaml`](../../infrastructure/metallb/values.yaml) | Helm values: Layer 2 only, resource limits |
 | [`clusters/homelab/apps/metallb-config.yaml`](../../clusters/homelab/apps/metallb-config.yaml) | Application: the pool, sync wave `-9` |
 | [`infrastructure/metallb/config/`](../../infrastructure/metallb/config/) | The IP pool `lab` and its Layer 2 announcement |
-| [`apps/hello/service-hello.yaml`](../../apps/hello/service-hello.yaml) | The smoke test: `hello` asks for `192.168.1.49` |
+| [`apps/hello/service-hello.yaml`](../../apps/hello/service-hello.yaml) | The smoke test: `hello` asks for `192.168.1.49` (until [runbook 07](07-traefik.md) made it a `ClusterIP` behind Traefik) |
 
 How Layer 2 mode works: MetalLB gives a service an IP from the pool, and one node answers "that's me" when a device on the LAN asks who has that IP (ARP). If that node goes down, another node takes over. There's no load balancing between nodes; that node's kube-proxy spreads the traffic over the pods. (The other mode, BGP, needs a router that speaks BGP; the provider's router doesn't.)
 
@@ -79,6 +79,8 @@ kc auth can-i get bgppeers.metallb.io -n metallb-system            # no
 ```
 
 ## 4. Reach hello on its LAN address
+
+This step describes the state before [runbook 07](07-traefik.md). Since then, `hello` is a `ClusterIP` behind Traefik, and `.49` is free; Traefik's `192.168.1.30` is the LoadBalancer Service to check instead (runbook 07 step 2).
 
 ```bash
 # on workstation

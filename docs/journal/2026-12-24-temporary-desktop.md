@@ -38,5 +38,5 @@ Give a second user Vivado 2020.1 for a Nexys A7-100T on `hl-node1`, without rein
 - [ ] During the first real build: time it, and run runbook 08 step 14's checks.
 - [ ] If X2Go is ever needed again, test the D-Bus theory from runbook 08 step 16.
 - [ ] `~/desktop-preinstalled.txt` on hl-node1 is left from an earlier draft of the runbook; delete it.
-- [ ] `rpcbind` listens on port 111 (from runbook 02's `nfs-common`): decide whether it needs to stay.
+- [x] `rpcbind` listens on port 111 (from runbook 02's `nfs-common`): it stays, because Longhorn (Phase 4) needs `nfs-common` (decided 2026-12-25).
 - [ ] Remove it all (runbook 08 step 17) when the project is done.

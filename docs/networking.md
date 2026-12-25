@@ -1,8 +1,10 @@
 # Networking, end to end
 
-A study guide to how networking works in this lab today (Phase 4: MetalLB is installed, Traefik is next). It starts at the cables and the home network, goes through the nodes and k3s, and ends at Kubernetes Services and MetalLB. [architecture.md](architecture.md) is the short overview; this page goes deeper into the network and explains the why behind each piece.
+A study guide to how networking works in this lab today (MetalLB and Traefik are installed; the [plan](plan.md) has what comes next). It starts at the cables and the home network, goes through the nodes and k3s, and ends at Kubernetes Services, MetalLB and Traefik. [architecture.md](architecture.md) is the short overview; this page goes deeper into the network and explains the why behind each piece.
 
-Every address comes from the [hardware inventory](hardware-inventory.md), and the decisions behind the setup are in [`docs/decisions/`](decisions/). Values marked **(live)** were checked against the running cluster with a read-only identity on 2026-12-20. Values marked **(repo)** come from files in this repo and were not (or could not be) checked on the machines.
+Every address comes from the [hardware inventory](hardware-inventory.md), and the decisions behind the setup are in [`docs/decisions/`](decisions/). Values marked **(live)** were checked against the running cluster with a read-only identity: on 2026-12-20, and on 2026-12-25 for the summary and every Traefik value. Values marked **(repo)** come from files in this repo and were not (or could not be) checked on the machines.
+
+Sections 3, 6 and 7 still use their 2026-12-20 example: `hello` as a `LoadBalancer` on `192.168.1.49`. [Runbook 07](runbooks/07-traefik.md) retired that on 2026-12-21. `hello` is now a `ClusterIP` behind Traefik, and Traefik's Service is the only `LoadBalancer` (`.30`). The mechanics those sections explain are unchanged; [section 8](#8-traefik-and-the-gateway-api) shows what differs for Traefik.
 
 ## Contents
 
@@ -13,11 +15,12 @@ Every address comes from the [hardware inventory](hardware-inventory.md), and th
 5. [k3s cluster networking](#5-k3s-cluster-networking)
 6. [Kubernetes Services in depth](#6-kubernetes-services-in-depth)
 7. [MetalLB in depth](#7-metallb-in-depth)
-8. [How GitOps fits the network picture](#8-how-gitops-fits-the-network-picture)
-9. [Ports and protocols](#9-ports-and-protocols)
-10. [What changes next](#10-what-changes-next)
-11. [Troubleshooting](#11-troubleshooting)
-12. [Glossary](#12-glossary)
+8. [Traefik and the Gateway API](#8-traefik-and-the-gateway-api)
+9. [How GitOps fits the network picture](#9-how-gitops-fits-the-network-picture)
+10. [Ports and protocols](#10-ports-and-protocols)
+11. [What changes next](#11-what-changes-next)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Glossary](#13-glossary)
 
 ---
 
@@ -29,15 +32,16 @@ If you read nothing else, read this.
 - **Two nodes with fixed IPs**: `hl-node1` = `192.168.1.11` (k3s server), `hl-node2` = `192.168.1.12` (k3s agent). They set their own addresses because the router can't be configured.
 - **Pods live on a private network inside the cluster**: `10.42.0.0/16`, one `/24` slice per node. **Services live on another**: `10.43.0.0/16`. Neither exists on the home LAN. Flannel carries pod traffic between the nodes inside VXLAN tunnels (UDP 8472).
 - **A Service is a stable virtual IP in front of changing pods.** `kube-proxy` on every node turns that virtual IP into real pod IPs with iptables rules (a destination rewrite called DNAT).
-- **MetalLB gives a Service a real LAN address** (here `192.168.1.30` to `.49`). In Layer 2 mode, one node answers the "who has this IP?" question (ARP) for that address, so traffic from the LAN arrives at that node, and `kube-proxy` forwards it to a pod.
-- **Today's example:** `http://192.168.1.49` (the `hello` app) reaches nginx pods on both nodes. `hl-node1` currently announces `.49` **(live)**.
+- **MetalLB gives a Service a real LAN address** (from its pool `192.168.1.30` to `.49`). In Layer 2 mode, one node answers the "who has this IP?" question (ARP) for that address, so traffic from the LAN arrives at that node, and `kube-proxy` forwards it to a pod.
+- **Traefik is the one entry point for web apps**, on `192.168.1.30`. It picks the app by the name the client asked for (the HTTP `Host` header, or the TLS SNI for passthrough), following Gateway API routes. Apps themselves stay plain `ClusterIP` Services.
+- **Today's example:** `http://hello.lab.home.arpa` (the `hello` app) reaches Traefik on `.30`, which sends it to an nginx pod on either node. `hl-node2` currently announces `.30` **(live)**. `https://argocd.lab.home.arpa` reaches Argo CD the same way, still encrypted.
 
 ```mermaid
 flowchart LR
-  mac["Mac<br/>curl 192.168.1.49"] -->|"1. ARP: who has .49?"| n1
-  n1["hl-node1 (announcer)<br/>answers ARP, kube-proxy DNAT"] -->|"2. DNAT to a hello pod"| p1["hello pod<br/>10.42.0.12"]
-  n1 -->|"2. or DNAT to a pod on the other node<br/>(VXLAN, UDP 8472)"| n2["hl-node2"]
-  n2 --> p2["hello pod<br/>10.42.1.11"]
+  mac["Mac<br/>curl http://hello.lab.home.arpa<br/>(name -> .30 via /etc/hosts)"] -->|"1. ARP: who has .30?"| n2
+  n2["hl-node2 (announcer)<br/>answers ARP, kube-proxy DNAT<br/>to its local Traefik pod"] -->|"2. Local: no hop, no SNAT"| t2["Traefik pod<br/>10.42.1.13"]
+  t2 -->|"3. Host: hello.lab.home.arpa<br/>matches the HTTPRoute"| p2["hello pod<br/>10.42.1.11"]
+  t2 -->|"3. or a hello pod on hl-node1<br/>(VXLAN, UDP 8472)"| p1["hello pods<br/>10.42.0.16, .17"]
 ```
 
 ---
@@ -84,8 +88,8 @@ The inventory is the source of truth. Everything the lab uses is **below `.100`*
 | `.12` | `hl-node2` (k3s agent) | In use |
 | `.13` to `.19` | More nodes (`hl-node3` is planned at `.13`) | Reserved |
 | `.30` to `.49` | MetalLB pool `lab` | In use, see below |
-| `.30` | Traefik (ingress) | Planned (Phase 4) |
-| `.49` | `hello` smoke test | In use **(live)** |
+| `.30` | Traefik: every web app, by name | In use **(live)** |
+| `.31` to `.49` | Free for later Services (`.49` was the `hello` smoke test until 2026-12-21) | Free |
 | `.100` and up | Router DHCP pool (Mac, phones, TV, ...) | Inferred, **not confirmed** |
 
 Why below `.100`: the router's DHCP range is unknown. The Mac's leases were `.102` (Wi-Fi) and `.104` (wired) once, which suggests the range starts at `.100`, but where it ends (`.199` or `.254`) was never confirmed. Keeping everything below `.100` makes the lab safe either way, because the router will never hand one of these addresses to a phone. If it did, two devices would claim one address and both would misbehave.
@@ -128,7 +132,7 @@ Every device at home has a **private address** (`192.168.x.x` is one of the rang
 2. The router rewrites the source to its own public address and a spare port, and remembers the mapping: `public:40000 <-> 192.168.1.102:51000`.
 3. GitHub answers to `public:40000`. The router looks up the mapping and rewrites the destination back to the Mac.
 
-An unsolicited packet from the internet matches no mapping, so the router drops it. This is why the nodes, the API server on `6443` and the `.49` address are invisible from outside. Nobody has to configure a firewall: the absence of a mapping is the protection.
+An unsolicited packet from the internet matches no mapping, so the router drops it. This is why the nodes, the API server on `6443` and Traefik's `.30` address are invisible from outside. Nobody has to configure a firewall: the absence of a mapping is the protection.
 
 Two caveats, both unverifiable because the router is locked: this assumes the provider hasn't set up port forwarding, and it relies on IPv6 not bypassing NAT, which is the next topic. Remote access is a Phase 7 topic (Tailscale), done deliberately.
 
@@ -146,7 +150,7 @@ Consequence for the whole cluster: it is **IPv4-only**. You will see `ipFamilies
 
 | Who asks | Where the answer comes from |
 | --- | --- |
-| The Mac and phones | The router's DNS forwarder (handed out by DHCP). The Mac can't resolve `hl-node1` by name; the Mac's `~/.ssh/config` maps `hl-node1` to `192.168.1.11` for SSH ([runbook 02](runbooks/02-node-prep.md)). |
+| The Mac and phones | The router's DNS forwarder (handed out by DHCP). The Mac can't resolve `hl-node1` by name; the Mac's `~/.ssh/config` maps `hl-node1` to `192.168.1.11` for SSH ([runbook 02](runbooks/02-node-prep.md)). App names (`hello.lab.home.arpa`, `argocd.lab.home.arpa`) resolve to `.30` only on the Mac, through lines in its `/etc/hosts` ([runbook 07](runbooks/07-traefik.md)). Phones can't use them yet. |
 | The nodes | `192.168.1.1` (the router), from `dns-nameservers`, with search domain `home.arpa`. Plus **`/etc/hosts`** on each node, which lists both nodes (`192.168.1.11 hl-node1.home.arpa hl-node1`, and the same for `.12`), so nodes find each other without DNS. |
 | Pods | CoreDNS inside the cluster (`10.43.0.10`), which answers cluster names itself and forwards everything else to the node's resolver, so ultimately the router. See [section 5](#coredns-and-how-a-pod-finds-a-service). |
 
@@ -414,9 +418,9 @@ The API server's certificate is only valid for names it was told about, in `tls-
 [`server-config.yaml`](../bootstrap/k3s/server-config.yaml) disables two bundled components ([ADR-0003](decisions/0003-disable-bundled-lb-and-ingress.md)), and the node annotation `--disable servicelb --disable traefik` confirms it **(live)**:
 
 - **servicelb** (also called Klipper): k3s's built-in answer to `type: LoadBalancer`. It starts a small pod on nodes that binds the Service's port on the **node's own IP**. It works out of the box but gives a LoadBalancer Service a node address (`192.168.1.11`), not an address of its own, so two Services can't both use port 80, and it conflicts with MetalLB.
-- **Traefik**: k3s's bundled ingress controller. It is upgraded by k3s on its own schedule and configured outside Git. We install a pinned version through GitOps instead (Phase 4).
+- **Traefik**: k3s's bundled ingress controller. It is upgraded by k3s on its own schedule and configured outside Git. We install a pinned version through GitOps instead ([runbook 07](runbooks/07-traefik.md), [section 8](#8-traefik-and-the-gateway-api)).
 
-k3s also installs the **Gateway API** CRDs (the newer successor to Ingress) at startup **(live)**. Nothing in the lab uses them yet.
+k3s also installs the **Gateway API** CRDs (the newer successor to Ingress, v1.7.0) at startup **(live)**. Our Traefik routes with them ([ADR-0013](decisions/0013-gateway-api-for-routing.md)).
 
 ---
 
@@ -436,15 +440,15 @@ NodePort       = ClusterIP  + a port opened on every node
 ClusterIP      = a virtual IP inside the cluster (the base)
 ```
 
-`hello` is a `LoadBalancer`, so it has all three, **(live)**:
+On 2026-12-20, `hello` was a `LoadBalancer`, so it had all three **(live then)**. Today only Traefik's Service is a `LoadBalancer` (`.30`, NodePorts `30463` and `30877`), and `hello` keeps just its ClusterIP:
 
 | Layer | Value | Reachable from |
 | --- | --- | --- |
 | ClusterIP | `10.43.145.182`, port `80` | Pods in the cluster (and the nodes) only |
-| NodePort | `30879` on every node's IP: `192.168.1.11:30879`, `192.168.1.12:30879` | Anything on the LAN |
-| LoadBalancer IP | `192.168.1.49`, port `80` | Anything on the LAN |
+| NodePort (2026-12-20) | `30879` on every node's IP: `192.168.1.11:30879`, `192.168.1.12:30879` | Anything on the LAN |
+| LoadBalancer IP (2026-12-20) | `192.168.1.49`, port `80` | Anything on the LAN |
 
-All three lead to the same pods. The Service manifest in the repo, [`apps/hello/service-hello.yaml`](../apps/hello/service-hello.yaml):
+All three led to the same pods. The Service manifest as it was on 2026-12-20, before runbook 07 made [`apps/hello/service-hello.yaml`](../apps/hello/service-hello.yaml) a `ClusterIP`:
 
 ```yaml
 apiVersion: v1
@@ -466,7 +470,7 @@ spec:
       targetPort: http    # the pod's port, by name
 ```
 
-The API server fills in the rest. This is the live Service with what it added **(live)**:
+The API server fills in the rest. This is the live Service on 2026-12-20 with what it added **(live then)**:
 
 ```yaml
 spec:
@@ -554,9 +558,9 @@ A **headless Service** has `clusterIP: None`. It gets no virtual IP and no kube-
 
 ### externalTrafficPolicy: Cluster vs Local
 
-`externalTrafficPolicy` decides how traffic entering from **outside the cluster** (the LoadBalancer IP and the NodePort) is routed. `hello` uses the default, `Cluster`.
+`externalTrafficPolicy` decides how traffic entering from **outside the cluster** (the LoadBalancer IP and the NodePort) is routed. `hello` used the default, `Cluster`, while it had a LoadBalancer IP. Traefik uses `Local`.
 
-| | `Cluster` (default, `hello` today) | `Local` |
+| | `Cluster` (default, `hello` until 2026-12-21) | `Local` (Traefik) |
 | --- | --- | --- |
 | Where traffic may go | Any ready pod, on any node | Only ready pods **on the node that received it** |
 | Extra hop | Yes: the receiving node may forward to a pod on another node | No |
@@ -568,7 +572,7 @@ Why the source is lost under `Cluster`: the receiving node must send the **reply
 
 `Local` for a LoadBalancer service also allocates a `healthCheckNodePort`: `kube-proxy` serves an HTTP endpoint there, saying "this node has local ready pods or not". Cloud load balancers probe it. **MetalLB's Layer 2 mode doesn't use it**: the speakers read the EndpointSlices themselves and only announce an address from a node that has a ready local pod.
 
-When to use `Local`: when the application needs the real client IP (logging, allow-lists) and can live with the unevenness. Traefik in Phase 4 is a candidate, since access logs with real IPs are valuable; it would also remove the hop.
+When to use `Local`: when the application needs the real client IP (logging, allow-lists) and can live with the unevenness. Traefik uses it: its access log shows each device's real LAN address, and there's no hop. Its Service got `healthCheckNodePort` `32121` **(live)**, unused by MetalLB as described. Two Traefik pods, one per node, make sure either node can announce `.30` ([section 8](#8-traefik-and-the-gateway-api)).
 
 ### internalTrafficPolicy, sessionAffinity and loadBalancerClass
 
@@ -635,7 +639,7 @@ Things to take from it:
 
 ### Full packet walk: Mac to 192.168.1.49 and back
 
-The scenario: the Mac runs `curl http://192.168.1.49/`. `hl-node1` is the announcer. The chosen pod is the one on `hl-node2` (`10.42.1.11`), the more interesting case; with 2 of 3 pods on `hl-node1`, two in three requests will take the shorter local path **(live pod placement)**.
+Recorded on 2026-12-20, with `hello` as a `LoadBalancer` under `externalTrafficPolicy: Cluster`; the walk through Traefik is in [section 8](#8-traefik-and-the-gateway-api). The scenario: the Mac runs `curl http://192.168.1.49/`. `hl-node1` is the announcer. The chosen pod is the one on `hl-node2` (`10.42.1.11`), the more interesting case; with 2 of 3 pods on `hl-node1`, two in three requests will take the shorter local path **(live pod placement)**.
 
 ```mermaid
 sequenceDiagram
@@ -819,7 +823,7 @@ sequenceDiagram
 
 For `hello`, the share of broken connections depends on which node died. If `hl-node1` dies, **two of the three pods** are gone (`10.42.0.12`, `.13`), so about two in three new connections fail during the window. If `hl-node2` dies, one in three.
 
-**What changes if the announcer is `hl-node1`**: it is also the k3s server. Its death takes out the API server, the controller manager that marks nodes and pods unready, and etcd. So nothing can mark the pods not ready or update the EndpointSlices, and the dead pods stay in the rules **until `hl-node1` is back**, not just for 40 s. The speaker on `hl-node2` should still take over `.49`, since it works from cached state and memberlist, though this is not tested here. And **the API server is unreachable the whole time**, so `klab`, Argo CD and anything that calls the API fail, while the pods already running on `hl-node2` keep serving. `hl-node1` is announcing `.49` **right now** **(live)**, so this is the scenario that applies today. Phase 8 (three servers) removes it.
+**What changes if the announcer is `hl-node1`**: it is also the k3s server. Its death takes out the API server, the controller manager that marks nodes and pods unready, and etcd. So nothing can mark the pods not ready or update the EndpointSlices, and the dead pods stay in the rules **until `hl-node1` is back**, not just for 40 s. The speaker on `hl-node2` should still take over `.49`, since it works from cached state and memberlist, though this is not tested here. And **the API server is unreachable the whole time**, so `klab`, Argo CD and anything that calls the API fail, while the pods already running on `hl-node2` keep serving. `hl-node1` was announcing `.49` on 2026-12-20, so this was the scenario then. Traefik's `.30` can be announced from either node (today `hl-node2` **(live)**), so it applies whenever `hl-node1` holds `.30`. Phase 8 (three servers) removes it.
 
 ### Limits of Layer 2 mode
 
@@ -856,8 +860,8 @@ Chart `metallb` **0.16.2** (MetalLB v0.16.2), from `https://metallb.github.io/me
 | --- | --- | --- |
 | Version pinned: chart `0.16.2` | `metallb.yaml`, `targetRevision` | CLAUDE.md rule 5: pin versions. Upgrading is a commit. |
 | `frrk8s.enabled: false`, `speaker.frr.enabled: false` | `values.yaml` | No BGP, so no routing daemons. Saves RAM on a 16 GB node. |
-| `autoAssign: false` on pool `lab` | `ipaddresspool-lab.yaml` | Addresses are handed out only when a Service pins one with the annotation. `.30` is meant for Traefik, and an automatic pick must not be able to take it first. |
-| Pinned IPs via `metallb.io/loadBalancerIPs` | `service-hello.yaml` | Predictable addresses that match the inventory and, later, DNS records. |
+| `autoAssign: false` on pool `lab` | `ipaddresspool-lab.yaml` | Addresses are handed out only when a Service pins one with the annotation. `.30` was kept for Traefik this way, so no automatic pick could take it first. |
+| Pinned IPs via `metallb.io/loadBalancerIPs` | Traefik's `service.annotations` in `infrastructure/traefik/values.yaml` (`hello`'s Service had one until 2026-12-21) | Predictable addresses that match the inventory and, later, DNS records. |
 | Pool `.30-.49` | `ipaddresspool-lab.yaml` | Below `.100`, so it can't collide with DHCP, whichever way the router's range ends. 20 addresses is plenty for a two-node lab. |
 | Namespace labels `pod-security.kubernetes.io/{enforce,audit,warn}: privileged` | `metallb.yaml`, `managedNamespaceMetadata` | See below. |
 | Resource requests/limits: controller 10m/32Mi to 200m/128Mi, speaker 20m/48Mi to 200m/128Mi | `values.yaml` | CLAUDE.md rule 7: hardware limits are real. Requests reserve capacity for the scheduler; limits cap runaway use. |
@@ -871,8 +875,10 @@ Chart `metallb` **0.16.2** (MetalLB v0.16.2), from `https://metallb.github.io/me
 | --- | --- | --- |
 | `-10` | `metallb`: chart (CRDs, controller, speakers, webhook) | Everything else needs these |
 | `-9` | `metallb-config`: the pool and the advertisement | These objects don't exist as a type until the CRDs are installed, and the webhook must be running to validate them |
+| `-8` | `traefik`: the chart, its Service and the shared Gateway | Its Service needs MetalLB's pool to get `.30` |
+| `-7` | `argocd-routes`: Argo CD's TLSRoute | It attaches to Traefik's Gateway |
 | `-1` | `claude-readonly` | Read-only identity |
-| `0` | `hello` | Its Service needs MetalLB working to get `.49` (it showed `Progressing` until then) **(live events)** |
+| `0` | `hello` | Its HTTPRoute attaches to Traefik's Gateway. While it had its own `.49`, it showed `Progressing` until MetalLB was working **(live events, 2026-12-20)** |
 
 Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
 
@@ -891,24 +897,122 @@ klab -n metallb-system get pods -o wide        # speakers show node IPs, not 10.
 klab -n metallb-system logs -l app.kubernetes.io/component=speaker --prefix --tail=30
 klab -n metallb-system logs deploy/metallb-controller --tail=30
 
-# on workstation: the Service side
-klab -n hello describe svc hello               # events: IPAllocated, nodeAssigned
-klab -n hello get endpointslices
+# on workstation: the Service side (Traefik's, the only LoadBalancer)
+klab -n traefik describe svc traefik           # events: IPAllocated, nodeAssigned
+klab -n traefik get endpointslices
 klab get events -A --sort-by=.lastTimestamp | tail -20
 ```
 
 ```bash
 # on hl-node1 (or hl-node2): the node side
-ip neigh show 192.168.1.49                    # what this node believes about .49
-sudo tcpdump -i any -n arp and host 192.168.1.49   # watch ARP questions and answers live
-sudo iptables-save -t nat | grep -E '192\.168\.1\.49|30879'   # the Service rules for hello
+ip neigh show 192.168.1.30                    # what this node believes about .30
+sudo tcpdump -i any -n arp and host 192.168.1.30   # watch ARP questions and answers live
+sudo iptables-save -t nat | grep -E '192\.168\.1\.30|30463|30877'   # the Service rules for Traefik
 ```
 
 ---
 
-## 8. How GitOps fits the network picture
+## 8. Traefik and the Gateway API
 
-Argo CD runs inside the cluster and keeps pulling from GitHub; nothing pushes into the cluster from outside. That keeps the network side simple: the only inbound connections are the ones you open yourself, and the only outbound one it needs is HTTPS.
+### The problem it solves
+
+With MetalLB alone, every web app needs its own LAN address, and a client has to know which address is which app. An **ingress controller** turns that around: one address for everything, and the app is chosen by **name**. Browsers send the name they want in every request: in the HTTP `Host` header, and for HTTPS in the TLS handshake's **SNI** (Server Name Indication) field, before anything is encrypted. Traefik reads that name and forwards the request to the matching app.
+
+So `.30` serves `hello.lab.home.arpa` and `argocd.lab.home.arpa` today, and every later app, and each app stays a plain `ClusterIP` Service that the LAN never sees directly.
+
+### The objects
+
+Routing is configured with the **Gateway API** ([ADR-0013](decisions/0013-gateway-api-for-routing.md)), whose CRDs come with k3s. It splits the job by role:
+
+| Object | Who owns it | Here **(live)** |
+| --- | --- | --- |
+| **GatewayClass** | The controller: "I implement Gateways of this class" | `traefik`, controller `traefik.io/gateway-controller`, `ACCEPTED` `True` |
+| **Gateway** | The platform: which ports and protocols are open, and which namespaces may attach routes | `traefik-gateway` in `traefik`, address `192.168.1.30`, two listeners (below) |
+| **HTTPRoute** | Each app, in its own namespace: "this hostname goes to this Service" | `hello` in `hello`: `hello.lab.home.arpa` to Service `hello` port 80, on listener `web` |
+| **TLSRoute** | The same for encrypted traffic Traefik can't look inside | `argocd-server` in `argocd`: `argocd.lab.home.arpa` to Service `argocd-server` port 443, on listener `websecure` |
+
+The two listeners **(live)**:
+
+| Listener | Port in the pod | Port on the Service | Protocol | Routes allowed from |
+| --- | --- | --- | --- | --- |
+| `web` | `8000` | `80` (NodePort `30463`) | HTTP | All namespaces; 1 route attached |
+| `websecure` | `8443` | `443` (NodePort `30877`) | TLS, `Passthrough` | All namespaces; 1 route attached |
+
+The chart runs Traefik as a non-root user on the unprivileged ports 8000 and 8443, which suits the namespace's `restricted` Pod Security level. The Service maps the usual 80 and 443 onto them, so clients never notice.
+
+### Traefik's Service and MetalLB
+
+Traefik's Service is a `LoadBalancer` on `192.168.1.30` (pinned with the MetalLB annotation in [`values.yaml`](../infrastructure/traefik/values.yaml)), with `externalTrafficPolicy: Local` **(live)**:
+
+- A node only receives traffic for `.30` if it runs a ready Traefik pod: MetalLB's speakers announce `.30` only from such a node. Today that's `hl-node2` **(live: `servicel2statuses`)**.
+- `kube-proxy` on the announcer sends the request to **its own** Traefik pod: no hop to the other node, and no SNAT, so Traefik sees the device's real LAN address. Its access log records it ([runbook 07 step 4](runbooks/07-traefik.md#4-see-the-request-in-traefiks-access-log)).
+- Two replicas, spread one per node (`10.42.0.22` on `hl-node1`, `10.42.1.13` on `hl-node2` **(live)**), with a PodDisruptionBudget of `minAvailable: 1`. Either node can take over `.30` if the other goes down.
+
+### Packet walk: Mac to hello by name
+
+The scenario: the Mac runs `curl http://hello.lab.home.arpa/`, with `192.168.1.30 hello.lab.home.arpa` in its `/etc/hosts`.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Mac as Mac 192.168.1.x
+  participant N2 as hl-node2 192.168.1.12<br/>(announces .30)
+  participant T as Traefik pod 10.42.1.13
+  participant H as hello pod
+  Mac->>Mac: /etc/hosts: hello.lab.home.arpa is 192.168.1.30
+  Mac->>N2: ARP for .30, then TCP SYN to 192.168.1.30:80
+  Note over N2: PREROUTING: Local policy, so DNAT only to the local<br/>Traefik endpoint 10.42.1.13:8000. No SNAT mark
+  N2->>T: via cni0, source still the Mac's address
+  Note over T: HTTP request: Host hello.lab.home.arpa<br/>matches HTTPRoute hello on listener web
+  T->>H: new connection to a hello pod IP from the EndpointSlice<br/>(local, or over VXLAN to hl-node1)
+  H-->>T: 200 OK, nginx page
+  T-->>Mac: 200 OK (conntrack reverses the DNAT: source 192.168.1.30:80)
+```
+
+In words:
+
+1. **Name to address.** No DNS server knows the name yet, so the Mac's `/etc/hosts` answers. A phone has no such line, which is why phones need local DNS (Phase 4).
+2. **ARP and arrival.** As in [section 6](#full-packet-walk-mac-to-192168149-and-back), but for `.30`, answered by `hl-node2`.
+3. **DNAT to the local Traefik pod.** With `Local`, the iptables rules on `hl-node2` list only the Traefik pod on `hl-node2`, and don't mark the packet for SNAT. The pod receives the Mac's real address as the source.
+4. **Routing by name.** Traefik terminates the TCP connection, reads the `Host` header and finds the HTTPRoute. A request for an unknown name, or for the bare IP, gets Traefik's own `404`.
+5. **Second leg.** Traefik opens its own connection to one of `hello`'s pods (three endpoints: `10.42.1.11` on `hl-node2`, `10.42.0.16` and `.17` on `hl-node1` **(live)**). By default Traefik picks a pod IP from the EndpointSlice itself instead of going through hello's ClusterIP **(Traefik's documented default)**. If the pod is on `hl-node1`, this leg crosses the VXLAN tunnel. nginx sees Traefik's pod IP as the client; Traefik passes the real one along in the `X-Forwarded-For` header.
+6. **Return.** The reply goes back over the same two connections. On `hl-node2`, conntrack rewrites the source back to `192.168.1.30:80`.
+
+The difference to the old `.49` walk: there are now **two TCP connections** (Mac to Traefik, Traefik to the pod), with an application in the middle that understands HTTP. That's what makes name-based routing, access logs, and later TLS certificates and middlewares possible.
+
+### TLS passthrough: Argo CD
+
+Argo CD serves HTTPS itself, with its own self-signed certificate, and Traefik has no certificates yet (cert-manager is next). So the `websecure` listener is in **Passthrough** mode:
+
+1. The browser connects to `192.168.1.30:443` (Service port 443, pod port 8443) and starts a TLS handshake. Its first message, the ClientHello, carries the SNI `argocd.lab.home.arpa` in plain text.
+2. Traefik reads only that field, finds the TLSRoute, and opens a TCP connection to one of `argocd-server`'s pods (Service port 443, pod port 8080 **(live)**).
+3. From then on Traefik copies bytes in both directions without decrypting them. The handshake completes with Argo CD, which presents its own certificate (issuer `O=Argo CD`).
+
+Traefik can't see the HTTP inside, so it can't route by path or log URLs for this name: a TLSRoute matches on the hostname only. An unknown name on 443 gets Traefik's own `TRAEFIK DEFAULT CERT` and a `404`. With cert-manager, Traefik will end TLS itself with a trusted certificate, and Argo CD's route becomes an ordinary HTTPRoute.
+
+### Useful inspection commands
+
+For you, with `klab` (Claude uses plain `kubectl` with its own read-only identity, which can read all of these except Traefik's middlewares):
+
+```bash
+# on workstation: the routing objects and their status
+klab get gatewayclass
+klab -n traefik get gateway traefik-gateway -o jsonpath='{range .status.listeners[*]}{.name}: {.attachedRoutes} routes{"\n"}{end}'
+klab get httproute,tlsroute -A
+klab -n hello describe httproute hello        # conditions: Accepted, ResolvedRefs
+
+# on workstation: Traefik itself
+klab -n traefik get pods -o wide               # one per node
+klab -n traefik logs -l app.kubernetes.io/name=traefik --prefix --tail=5   # access log, real client IPs
+curl -s -o /dev/null -w '%{http_code}\n' --resolve hello.lab.home.arpa:80:192.168.1.30 http://hello.lab.home.arpa/
+openssl s_client -connect 192.168.1.30:443 -servername argocd.lab.home.arpa </dev/null 2>/dev/null | openssl x509 -noout -issuer
+```
+
+---
+
+## 9. How GitOps fits the network picture
+
+Argo CD runs inside the cluster and keeps pulling from GitHub; nothing pushes into the cluster from outside. That keeps the network side simple: inbound connections only ever come from the home network (to the API server, and to Traefik's `.30`), and the only outbound one Argo CD needs is HTTPS.
 
 ```mermaid
 flowchart LR
@@ -920,33 +1024,34 @@ flowchart LR
     kp["kube-proxy on each node"]
     mlc["MetalLB controller"]
     spk["MetalLB speaker"]
+    tr["Traefik (2 pods)"]
   end
   repo -->|"HTTPS :443, polls every 2 to 3 min,<br/>through node NAT and the router"| gh
   repo --> ctrl
-  ctrl -->|"apply Service"| api
+  ctrl -->|"apply Services, HTTPRoutes"| api
   api -->|"watch"| mlc
   api -->|"watch"| kp
   api -->|"watch"| spk
+  api -->|"watch Gateways, routes, EndpointSlices"| tr
   kp -->|"iptables DNAT rules"| ipt["iptables (every node)"]
-  spk -->|"ARP replies and gratuitous ARP"| lan["Home LAN"]
-  mac -. "klab port-forward :8080" .-> api
+  spk -->|"ARP replies for .30"| lan["Home LAN"]
+  lan -->|"HTTP :80, TLS :443 to .30"| tr
 ```
 
 - **Argo CD to GitHub.** The repo is public, so Argo CD needs no credentials. The `argocd-repo-server` pod (on `hl-node2` **(live)**) opens an HTTPS connection (`:443`) to `github.com`. The packet leaves the pod, is masqueraded to the node's IP, leaves via the router's NAT, and the reply returns the same way. DNS for `github.com` goes pod to CoreDNS to router. The poll interval is 120 s plus up to 60 s jitter (the `timeout.reconciliation` setting). Helm charts like MetalLB's come from `https://metallb.github.io/metallb` over the same path, and container images are pulled from registries (`docker.io`, `quay.io`) over HTTPS by containerd on each node.
-- **The UI through port-forward.** Argo CD's Service is `ClusterIP` only (`argocd-server`, ports `80` and `443`, **(live)**). `klab -n argocd port-forward svc/argocd-server 8080:443` opens `https://localhost:8080` on the Mac and tunnels over the API server's connection (Mac to `192.168.1.11:6443`, API server to the kubelet on the pod's node, into the pod). Nothing is opened on the LAN, which is why this is the safe temporary way in until Traefik and cert-manager (Phase 4) give it a proper address.
-- **From a commit to traffic**, using the MetalLB push as the example:
-  1. `git push` puts the `Service` with `type: LoadBalancer` on GitHub.
-  2. Argo CD's repo-server notices within about 3 minutes, and its controller applies the Service through the API server.
-  3. MetalLB's controller assigns `192.168.1.49` (writes the Service status).
-  4. **`kube-proxy` on every node** sees the Service and EndpointSlice and writes the iptables rules for `10.43.145.182`, `192.168.1.49:80` and NodePort `30879`.
-  5. **The chosen speaker** starts answering ARP for `.49`.
-  6. From then on, `curl http://192.168.1.49` from any device on the LAN works.
+- **The UI through Traefik.** Argo CD's Service is `ClusterIP` only (`argocd-server`, ports `80` and `443`, **(live)**). Since runbook 07, `https://argocd.lab.home.arpa` reaches it through Traefik with TLS passthrough ([section 8](#tls-passthrough-argo-cd)), from any device on the home network, so the admin password is the only thing in front of it. The port-forward still works as a fallback: `klab -n argocd port-forward svc/argocd-server 8080:443` opens `https://localhost:8080` on the Mac and tunnels over the API server's connection (Mac to `192.168.1.11:6443`, API server to the kubelet on the pod's node, into the pod), opening nothing on the LAN.
+- **From a commit to traffic, then and now.** When `hello` got `.49` (2026-12-20), a push changed the LAN: MetalLB assigned the address, `kube-proxy` on every node wrote rules for it, and a speaker started answering ARP. Adding an app behind Traefik changes nothing on the LAN side:
+  1. `git push` puts the app's `ClusterIP` Service and its `HTTPRoute` on GitHub.
+  2. Argo CD notices within about 3 minutes and applies both through the API server.
+  3. `kube-proxy` writes rules for the new ClusterIP only, inside the cluster.
+  4. Traefik sees the HTTPRoute, checks that the Gateway's listener allows its namespace, writes `Accepted` into the route's status, and starts routing the name.
+  5. From then on, requests for the name to `.30` reach the app. `.30`, its ARP announcements and its iptables rules stay exactly as they were.
 
-A manual change to a Service (for example `klab edit svc hello`) is undone within seconds by Argo CD's self-heal, so the network config has a single source of truth: this repo.
+A manual change to a Service or route (for example `klab edit httproute hello -n hello`) is undone within seconds by Argo CD's self-heal, so the network config has a single source of truth: this repo.
 
 ---
 
-## 9. Ports and protocols
+## 10. Ports and protocols
 
 Everything the lab depends on, and who uses it. Nothing here is exposed to the internet ([section 2](#nat-and-why-nothing-is-reachable-from-the-internet)). "Confirmed" means seen in the cluster; the others come from the repo or the k3s documentation.
 
@@ -961,70 +1066,76 @@ Everything the lab depends on, and who uses it. Nothing here is exposed to the i
 | 9120 | TCP | Both nodes | MetalLB speaker metrics (`hostPort`). The controller also serves metrics on 9120 in its own pod | Confirmed |
 | 17472 | TCP | `127.0.0.1` on each node | MetalLB speaker health probes | Confirmed, local only |
 | 9443 | TCP | MetalLB controller pod | Validating webhook, reached through the Service `metallb-webhook-service` on port 443 | Confirmed |
-| ARP | Layer 2 (not TCP/UDP) | The whole LAN | MetalLB announcing `.49` | `tcpdump ... arp` |
-| 80 | TCP | `192.168.1.49` (LoadBalancer IP) | The `hello` Service, sent to pod port `http` (80) | Confirmed |
-| 30000-32767 | TCP | Every node | NodePort range. `hello` uses **30879** | Confirmed |
+| ARP | Layer 2 (not TCP/UDP) | The whole LAN | MetalLB announcing `.30` | `tcpdump ... arp` |
+| 80 | TCP | `192.168.1.30` (LoadBalancer IP) | Traefik's `web` listener (pod port 8000): every HTTP app, by `Host` header | Confirmed |
+| 443 | TCP | `192.168.1.30` (LoadBalancer IP) | Traefik's `websecure` listener (pod port 8443): TLS passthrough by SNI, today only Argo CD | Confirmed |
+| 30000-32767 | TCP | Every node | NodePort range. Traefik uses **30463** (80) and **30877** (443) | Confirmed |
+| 32121 | TCP | Every node | Traefik Service's `healthCheckNodePort` (from `externalTrafficPolicy: Local`); MetalLB doesn't use it | Confirmed |
 | 53 | UDP + TCP | `10.43.0.10` (CoreDNS) | Name resolution for every pod. Metrics on 9153 | Confirmed |
-| 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repo `metallb.github.io`; image registries | Through the router's NAT |
-| 80 / 443 | TCP | Argo CD `argocd-server` Service (ClusterIP) | The UI, forwarded to the pod's 8080. The Mac uses a local `8080` port-forward | Confirmed Service ports 80, 443 |
+| 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repos `metallb.github.io` and `traefik.github.io`; image registries | Through the router's NAT |
+| 80 / 443 | TCP | Argo CD `argocd-server` Service (ClusterIP) | The UI, forwarded to the pod's 8080. Reached through Traefik's TLS passthrough, or a local `8080` port-forward | Confirmed Service ports 80, 443 |
 | 6379, 8081, 7000 | TCP | Argo CD pods, in-cluster | Redis, repo-server, ApplicationSet webhook | Cluster-internal only |
 
 Firewalls: nothing in this lab filters traffic on the nodes besides the rules k3s adds (kube-proxy and the network policy controller). A node firewall is mentioned as a possible later decision in [ADR-0011](decisions/0011-ipv6-off-on-nodes.md); if it is ever added, it must allow `8472/udp`, `10250/tcp`, `6443/tcp`, `7946` and the NodePort range between the nodes, or the cluster breaks in confusing ways.
 
 ---
 
-## 10. What changes next
+## 11. What changes next
 
-Short version; each item gets its own runbook when it arrives ([plan](plan.md)).
+Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30`, the previous item here, is done ([section 8](#8-traefik-and-the-gateway-api)).
 
-- **Traefik on `.30` (Phase 4).** An **ingress controller** reads routing objects (here the Gateway API's `HTTPRoute`, rather than the classic `Ingress`: [ADR-0013](decisions/0013-gateway-api-for-routing.md), [runbook 07](runbooks/07-traefik.md)) and routes HTTP requests by `Host` header and path. One LoadBalancer IP (`.30`, from MetalLB) then serves many apps: `grafana.lab.home.arpa` and `argocd.lab.home.arpa` both resolve to `.30`, and Traefik routes by name to the right Service. Each app then stays a plain `ClusterIP`. `hello` goes back to `ClusterIP` and `.49` is released ([`service-hello.yaml`](../apps/hello/service-hello.yaml) says so). Traefik is also a good candidate for `externalTrafficPolicy: Local` to see real client IPs.
-- **cert-manager (Phase 4).** Automates TLS certificates for those hostnames, via a ClusterIssuer: an internal CA, or Let's Encrypt if a domain is bought.
+- **cert-manager (Phase 4).** Automates TLS certificates for the app names, via a ClusterIssuer: an internal CA, or Let's Encrypt if a domain is bought. Traefik then ends TLS itself on `websecure`, and Argo CD's TLSRoute becomes an HTTPRoute.
 - **Local DNS (Phase 4).** The router is locked, so a Pi-hole or AdGuard Home instance would hold records like `*.lab.home.arpa -> 192.168.1.30`. Its address must be handed out by DHCP (not possible on a locked router, so devices set it by hand) or used per device, and CoreDNS can forward that zone to it through the `coredns-custom` hook shown in [section 5](#coredns-and-how-a-pod-finds-a-service).
 - **kube-vip for the API VIP (Phase 8).** A virtual IP (`.10`) that floats between the three servers, using the same ARP trick as MetalLB, so `kubectl` and the agents keep one address when a server dies. The VIP is added to `tls-san`, and the kubeconfigs switch to it. It also removes the "`hl-node1` is also the announcer and the API server" problem.
 - **A third node (Phase 8).** `hl-node3` at `.13` gets `10.42.2.0/24`, another flannel tunnel peer and another MetalLB speaker.
 
 ---
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 The method: walk the packet's path in order, and find where it stops. Test each layer on its own, as below.
 
 ```text
-Mac --ARP--> announcer node --iptables--> pod
- (1)               (2)                      (3)
+Mac --ARP--> announcer node --iptables--> Traefik pod --route--> app pod
+ (1)               (2)                        (3)                  (4)
 ```
 
-1. **Does the Mac find the node?** (ARP, MetalLB)
-2. **Does the node have rules for the Service?** (kube-proxy)
-3. **Does the pod answer?** (the app, EndpointSlices)
+1. **Does the Mac find the node?** (the name in `/etc/hosts`, ARP, MetalLB)
+2. **Does the node have rules for Traefik's Service, with a local Traefik pod?** (kube-proxy, `externalTrafficPolicy: Local`)
+3. **Does Traefik have a route for the name?** (Gateway, HTTPRoute or TLSRoute status)
+4. **Does the app's pod answer?** (the app, EndpointSlices)
 
 ### Step by step
 
 ```bash
-# on workstation: 1. what does the Mac believe about .49?
-arp -n 192.168.1.49                      # no entry or "(incomplete)": nobody answered ARP
-arp -n 192.168.1.11                      # compare: with hl-node1 announcing, both show the SAME MAC
-curl -v --max-time 3 http://192.168.1.49
-sudo arp -d 192.168.1.49                 # forget the entry and ask again (macOS)
+# on workstation: 1. what does the Mac believe about the name and .30?
+grep lab.home.arpa /etc/hosts            # the name must point at 192.168.1.30
+arp -n 192.168.1.30                      # no entry or "(incomplete)": nobody answered ARP
+klab -n metallb-system get servicel2statuses     # which node announces .30; its MAC should match
+sudo arp -d 192.168.1.30                 # forget the entry and ask again (macOS)
 
-# on workstation: 2. skip MetalLB, go straight to a node (NodePort)
-curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 http://192.168.1.11:30879
-curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 http://192.168.1.12:30879
+# on workstation: 2. skip MetalLB, go straight to the announcer's NodePort
+#    (Local policy: only a node with a ready Traefik pod answers)
+curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 -H 'Host: hello.lab.home.arpa' http://192.168.1.11:30463
+curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 -H 'Host: hello.lab.home.arpa' http://192.168.1.12:30463
 
-# on workstation: 3. is there anything to send traffic to?
+# on workstation: 3. does Traefik know the name?
+curl -s -o /dev/null -w '%{http_code}\n' --max-time 3 --resolve hello.lab.home.arpa:80:192.168.1.30 http://hello.lab.home.arpa/
+klab -n hello describe httproute hello   # Accepted and ResolvedRefs must be True
+klab -n traefik logs -l app.kubernetes.io/name=traefik --prefix --tail=10
+
+# on workstation: 4. is there anything to send traffic to?
 klab -n hello get endpointslices         # empty or missing ENDPOINTS: selector or readiness problem
 klab -n hello get pods -o wide
-klab -n hello describe svc hello
-klab -n metallb-system get servicel2statuses     # which node announces .49
 ```
 
 ```bash
-# on hl-node1 (the announcer; confirm with servicel2statuses first)
-ip neigh show 192.168.1.49                          # this node's own ARP view
-sudo tcpdump -i any -n arp and host 192.168.1.49    # do ARP requests arrive? are replies sent?
-sudo tcpdump -i any -n tcp port 80 and host 192.168.1.49   # does the SYN arrive at all?
+# on hl-node2 (the announcer; confirm with servicel2statuses first)
+ip neigh show 192.168.1.30                          # this node's own ARP view
+sudo tcpdump -i any -n arp and host 192.168.1.30    # do ARP requests arrive? are replies sent?
+sudo tcpdump -i any -n tcp port 80 and host 192.168.1.30   # does the SYN arrive at all?
 sudo tcpdump -i any -n udp port 8472                # cross-node pod traffic (VXLAN)
-sudo iptables-save -t nat | grep 192.168.1.49       # Service rules exist?
+sudo iptables-save -t nat | grep 192.168.1.30       # Service rules exist?
 ip route | grep -E 'flannel|cni0'                   # pod routes present?
 ```
 
@@ -1032,12 +1143,15 @@ ip route | grep -E 'flannel|cni0'                   # pod routes present?
 
 | Symptom | Meaning | Where to look |
 | --- | --- | --- |
-| `EXTERNAL-IP` shows `<pending>` | MetalLB did not assign an address | `klab -n hello describe svc hello` for the controller's event. Is the annotation's IP inside the pool `lab`? Does the pool exist and is the controller running? With `autoAssign: false`, a Service **without** the annotation gets nothing. |
-| `arp -n` shows `(incomplete)`, `curl` times out | Nobody answers ARP for `.49` | Speaker logs; `servicel2statuses` is empty (no announcer); the speakers not running; the Mac and nodes on different network segments (Wi-Fi isolation). On the announcer, `tcpdump arp` shows whether the request arrives. |
-| `.49` MAC on the Mac is **not** the announcing node's MAC | A stale entry from an old announcer, or **another device** answers for `.49` (address conflict) | `sudo arp -d 192.168.1.49` and retry; run [runbook 06 step 1](runbooks/06-metallb.md#1-check-the-pool-is-free); look for two different MACs for the same IP |
-| ARP is fine, but `curl` hangs and `tcpdump` on the node sees the SYN | The node has no (or wrong) rules, or the pod isn't answering | `iptables-save -t nat \| grep .49`; `kube-proxy` is inside the k3s process, so check `sudo journalctl -u k3s` |
-| `curl` to `.49` fails but `curl` to the NodePort works | The problem is only MetalLB or ARP | Speaker logs, ARP cache |
-| NodePort fails too | `kube-proxy` rules or the pods | EndpointSlices, pod status, node's iptables |
+| `EXTERNAL-IP` shows `<pending>` | MetalLB did not assign an address | `klab -n traefik describe svc traefik` for the controller's event. Is the annotation's IP inside the pool `lab`? Does the pool exist and is the controller running? With `autoAssign: false`, a Service **without** the annotation gets nothing. |
+| `arp -n` shows `(incomplete)`, `curl` times out | Nobody answers ARP for `.30` | Speaker logs; `servicel2statuses` is empty (no announcer, for example no ready Traefik pod anywhere, under `Local`); the speakers not running; the Mac and nodes on different network segments (Wi-Fi isolation). On the announcer, `tcpdump arp` shows whether the request arrives. |
+| `.30` MAC on the Mac is **not** the announcing node's MAC | A stale entry from an old announcer, or **another device** answers for `.30` (address conflict) | `sudo arp -d 192.168.1.30` and retry; run [runbook 06 step 1](runbooks/06-metallb.md#1-check-the-pool-is-free); look for two different MACs for the same IP |
+| ARP is fine, but `curl` hangs and `tcpdump` on the node sees the SYN | The node has no (or wrong) rules, or no ready Traefik pod on that node | `iptables-save -t nat \| grep 192.168.1.30`; `klab -n traefik get pods -o wide`; `kube-proxy` is inside the k3s process, so check `sudo journalctl -u k3s` |
+| `curl` by name to `.30` fails but the announcer's NodePort works | The problem is only MetalLB or ARP | Speaker logs, ARP cache |
+| NodePort fails too | `kube-proxy` rules, or Traefik's pods | Traefik's EndpointSlices and pods, node's iptables |
+| Traefik answers `404` | No route matches the name: a typo in the `Host` or in `hostnames`, a request to the bare IP, or the route isn't `Accepted` | `klab get httproute -A`; `describe` the route for `NotAllowedByListeners` or `NoMatchingParent` ([runbook 07 step 7](runbooks/07-traefik.md#7-if-something-is-stuck)) |
+| `https://...` shows `TRAEFIK DEFAULT CERT` | No TLSRoute matched the SNI, so Traefik answered itself | The TLSRoute's conditions and `hostnames` |
+| Traefik answers, but `502` or `503` | Traefik found the route, but no ready app pod answers | The app's EndpointSlices and pods; Traefik's log line for the request |
 | Works for some requests, hangs for others | Some endpoints are dead or unreachable: a pod on the other node, or the VXLAN tunnel is broken | `klab -n hello get endpointslices` (stale pods?); `tcpdump udp port 8472` on both nodes; pod MTU |
 | Fails for about 40 to 50 s after a node went down, then recovers | Normal failover: stale endpoints until the node is `NotReady` ([section 7](#failover-timeline)) | `klab get nodes` |
 | Works from the Mac, not from a pod (or the reverse) | Different paths: pods use the Service IP and DNS, the Mac uses the LAN IP | CoreDNS (`klab -n kube-system get pods`), `kubectl exec`ing into a pod with `getent hosts hello.hello.svc.cluster.local` |
@@ -1045,12 +1159,13 @@ ip route | grep -E 'flannel|cni0'                   # pod routes present?
 | Small requests work, large ones hang | MTU mismatch on the overlay | `ip link` MTU of `flannel.1` and `cni0` (1450 expected on a 1500 LAN) |
 | After a router reset, nodes lose DNS or the LAN | Static IP outside DHCP: nodes should keep their addresses | `ip -br addr`, `resolvconf` output |
 | Argo CD stays `Progressing` after pushing a Service | Waiting for the Service's IP, or the sync waves | `klab -n argocd describe application NAME` |
+| Works on the Mac, not on a phone | Only the Mac has the names in `/etc/hosts` | Expected until local DNS (Phase 4) |
 
 Two cautions: ping isn't a good test here (see [section 6](#how-kube-proxy-implements-a-service)), and `tcpdump -i any` captures a lot. Always filter by `host` and `port`.
 
 ---
 
-## 12. Glossary
+## 13. Glossary
 
 | Term | Meaning |
 | --- | --- |
@@ -1066,7 +1181,12 @@ Two cautions: ping isn't a good test here (see [section 6](#how-kube-proxy-imple
 | **SNAT / masquerade** | Source NAT: rewriting the source address, so replies come back to the right place |
 | **EndpointSlice** | The list of pod addresses behind a Service |
 | **Flannel** | The CNI that connects the pod networks of the nodes |
-| **Gateway** | The router address that takes everything not on the local subnet (`192.168.1.1`) |
+| **Gateway (default gateway)** | The router address that takes everything not on the local subnet (`192.168.1.1`) |
+| **Gateway (Gateway API)** | A Kubernetes object saying which ports and protocols an ingress controller opens; here `traefik-gateway` |
+| **GatewayClass** | Names the controller that implements Gateways of that class; here `traefik` |
+| **Host header** | The part of an HTTP request that names the site the client wants; how one address serves many apps |
+| **HTTPRoute** | Gateway API route: requests for a hostname (and path) go to a Service |
+| **Ingress controller** | A proxy that routes incoming HTTP(S) to Services by name and path; Traefik here |
 | **iptables / nftables** | Linux packet filtering and rewriting; where `kube-proxy` writes Service rules |
 | **kube-proxy** | Component on each node that turns Services and EndpointSlices into iptables rules |
 | **MAC address** | The hardware address of a network card, used for local delivery |
@@ -1078,6 +1198,9 @@ Two cautions: ping isn't a good test here (see [section 6](#how-kube-proxy-imple
 | **Overlay network** | A virtual network carried inside packets of a physical one (VXLAN) |
 | **Readiness probe** | A check that decides whether a pod receives Service traffic |
 | **Selector / label** | Tags on objects and a query on them; how a Service finds its pods |
+| **SNI** | Server Name Indication: the hostname a client sends, unencrypted, at the start of a TLS handshake |
+| **TLS passthrough** | The proxy routes by SNI and forwards the connection still encrypted; the app keeps its own certificate |
+| **TLSRoute** | Gateway API route for passthrough: connections for a hostname go to a Service, matched by SNI |
 | **Sysctl** | A kernel setting changed at run time |
 | **veth pair** | A virtual Ethernet cable; one end in the pod, one on the node |
 | **VIP** | Virtual IP: an address not tied to one machine (MetalLB's, kube-vip's) |

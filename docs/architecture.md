@@ -1,8 +1,8 @@
 # Architecture
 
-How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (Argo CD deploys from Git, MetalLB gives Services LAN addresses); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
+How the lab works today, end to end: the network, the nodes, the cluster, and what happens when you run a command. It describes the current state (Argo CD deploys from Git, MetalLB gives Services LAN addresses, Traefik routes web apps by name); [plan.md](plan.md) has what comes next, and the [decisions](decisions/) explain why each part is the way it is.
 
-Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives). For the network in depth (ARP, Flannel, Services, kube-proxy, MetalLB), read [networking.md](networking.md).
+Update this page when a phase changes the picture (for example when Argo CD, MetalLB or a third node arrives). For the network in depth (ARP, Flannel, Services, kube-proxy, MetalLB, Traefik), read [networking.md](networking.md).
 
 ## The big picture
 
@@ -87,7 +87,7 @@ k3s packs the usual Kubernetes components into one binary per node.
 - **hl-node1 (server)** runs the control plane: the API server (the only thing anyone talks to), the scheduler and controllers, and **etcd**, the database holding the cluster's whole state. It also runs pods like any other node.
 - **hl-node2 (agent)** only runs pods. It joined the cluster with a token and talks to the API server for everything.
 - **etcd is embedded** (`cluster-init`), so a later move to three servers is a join, not a migration ([ADR-0002](decisions/0002-k3s-embedded-etcd.md)). With one server, etcd has no redundancy: snapshots every 12 h are the safety net.
-- **Not installed on purpose:** k3s's own load balancer (servicelb) and ingress (Traefik). MetalLB is installed through GitOps instead ([runbook 06](runbooks/06-metallb.md)), and Traefik follows in Phase 4 ([ADR-0003](decisions/0003-disable-bundled-lb-and-ingress.md)).
+- **Not installed on purpose:** k3s's own load balancer (servicelb) and ingress (Traefik). MetalLB ([runbook 06](runbooks/06-metallb.md)) and our own pinned Traefik ([runbook 07](runbooks/07-traefik.md)) are installed through GitOps instead ([ADR-0003](decisions/0003-disable-bundled-lb-and-ingress.md)).
 - **Version:** k3s `v1.37.3+k3s1` on both nodes, configured from [`bootstrap/k3s/`](../bootstrap/k3s/).
 
 Networking inside the cluster uses k3s defaults:
@@ -111,19 +111,21 @@ flowchart LR
     direction TB
     repo["repo server<br/>reads and renders manifests"]
     ctrl["application controller<br/>compares and syncs"]
-    ui["server: UI and API<br/>(port-forward :8080)"]
+    ui["server: UI and API"]
   end
   api["Kubernetes API server"]
+  traefik["Traefik on 192.168.1.30<br/>(TLS passthrough)"]
   mac -- "git push" --> github
   repo -- "polls every 2-3 min" --> github
   repo --> ctrl
   ctrl -- "applies changes,<br/>undoes edits by hand" --> api
-  mac -. "klab port-forward" .-> ui
+  mac -. "https://argocd.lab.home.arpa" .-> traefik
+  traefik -.-> ui
 ```
 
 - **Argo CD itself** is installed once by hand with Helm, from [`infrastructure/argocd/values.yaml`](../infrastructure/argocd/values.yaml) (chart 10.20.12, Argo CD v3.6.6). It doesn't manage itself yet. It uses about 300 MB of RAM in total.
 - **The root Application** ([`clusters/homelab/root.yaml`](../clusters/homelab/root.yaml)) is the only thing applied by hand. It points at [`clusters/homelab/apps/`](../clusters/homelab/apps/), where each file is an Application for one folder of the repo ("app of apps").
-- **The children today:** `metallb` (the MetalLB chart, sync wave -10), `metallb-config` (its IP pool, wave -9), `claude-readonly` (wave -1) and `hello` (wave 0). A wave starts only when the one before it is Healthy. The table is in [`clusters/homelab/README.md`](../clusters/homelab/README.md).
+- **The children today:** `metallb` (the MetalLB chart, sync wave -10), `metallb-config` (its IP pool, wave -9), `traefik` (wave -8), `argocd-routes` (Argo CD's route through Traefik, wave -7), `claude-readonly` (wave -1) and `hello` (wave 0). A wave starts only when the one before it is Healthy. The table is in [`clusters/homelab/README.md`](../clusters/homelab/README.md).
 - **Auto-sync with prune and self-heal:** what's removed from Git is removed from the cluster, and a change made by hand is undone within seconds. `claude-readonly` is the exception: it is never pruned, so a mistake in Git can't cut off Claude's access silently.
 - **To deploy something new:** add its folder under `infrastructure/` or `apps/`, add an Application file to `clusters/homelab/apps/`, commit, push.
 
@@ -144,7 +146,13 @@ flowchart LR
 
 `klab scale`, `klab apply` and friends still work, but on anything Argo CD manages they are undone at once. They're for debugging only.
 
-**`curl http://192.168.1.49`** (reaching an app): `hello` is a `LoadBalancer` Service, and MetalLB gave it `192.168.1.49` from its pool. One node (the announcer) answers your Mac's ARP question "who has .49?", and kube-proxy on that node forwards the request to one of the hello pods on either node. No port-forward needed; any device at home can open it. [networking.md](networking.md) walks through every hop.
+**`curl http://hello.lab.home.arpa`** (reaching an app, [runbook 07](runbooks/07-traefik.md)):
+
+1. There's no local DNS yet, so the Mac's `/etc/hosts` says the name is `192.168.1.30`.
+2. `.30` is Traefik's Service, a `LoadBalancer` that MetalLB gave that address. One node with a ready Traefik pod (the announcer) answers your Mac's ARP question "who has .30?", and kube-proxy hands the request to Traefik on that same node (`externalTrafficPolicy: Local`, so Traefik sees your Mac's real address).
+3. Traefik reads the name the request asks for and finds the `HTTPRoute` for `hello.lab.home.arpa` ([ADR-0013](decisions/0013-gateway-api-for-routing.md)). It forwards the request to one of the hello pods, on either node. hello itself is a plain `ClusterIP` Service.
+
+Every web app shares `.30` this way, told apart by name. `https://argocd.lab.home.arpa` works the same, except that Traefik passes the encrypted connection through to Argo CD untouched (TLS passthrough) until cert-manager gives Traefik its own certificates. [networking.md](networking.md) walks through every hop.
 
 **A reboot:** k3s starts from systemd on boot. The agent reconnects to the server by itself, and pods on the rebooted node are restarted. While hl-node1 is down, the API is unavailable (pods already running on hl-node2 keep running, but nothing can be changed).
 
@@ -156,7 +164,7 @@ flowchart LR
 | Join token | hl-node1 `/var/lib/rancher/k3s/server/node-token`; hl-node2 `/etc/rancher/k3s/token` (600, root) | never in this repo ([ADR-0007](decisions/0007-secret-scanning.md)) |
 | Admin kubeconfig | hl-node1 `/etc/rancher/k3s/k3s.yaml`; Mac `~/.kube/homelab.yaml` | full admin rights; never in this repo |
 | Claude's kubeconfig | Mac `~/.kube/homelab-claude.yaml` | read-only, no Secrets ([ADR-0012](decisions/0012-claude-readonly-cluster-identity.md)); token revocable by deleting its Secret |
-| Argo CD admin password | the owner's password manager | set in the UI; the generated `argocd-initial-admin-secret` is deleted (runbook 05) |
+| Argo CD admin password | the owner's password manager | set in the UI; the generated `argocd-initial-admin-secret` should be deleted (runbook 05; not yet confirmed) |
 | SSH key | Mac `~/.ssh/id_ed25519_homelab` (passphrase in the Keychain) | the nodes accept only this key (plus, on hl-node1, the temporary desktop user's own key if they use remote access; their password works only at the laptop's keyboard, [runbook 08](runbooks/08-temporary-desktop.md)) |
 | Volumes | `local-path-provisioner`: a folder on the node's own disk | no replication until Longhorn (Phase 4) |
 | Desired state of the cluster | this repo, `main` on GitHub | what Argo CD syncs; a change not pushed doesn't exist for it |
@@ -174,10 +182,11 @@ The Mac is where everything is driven from: SSH to the nodes, `klab` for the clu
 
 - **hl-node1 is a single point of failure.** If it's down, the cluster can't be changed and etcd has no copy elsewhere. Phase 8 (a third node, three servers, a virtual IP) fixes this.
 - **Pod data lives on one node's disk.** A pod with a volume can't move to the other node, and the data dies with the disk. Longhorn (Phase 4) and Velero backups (Phase 5) fix this.
-- **No hostnames or HTTPS yet.** MetalLB gives apps LAN addresses (`hello` on `.49`), but names, one shared entry point and certificates come with Traefik, cert-manager and local DNS (Phase 4).
-- **MetalLB Layer 2 failover isn't seamless.** One node answers for each address. When it goes down the address moves within a second, but requests to pods on the dead node fail until Kubernetes notices. Rebooting hl-node1 (announcer and API server) gave about a minute of mixed failures (measured 2026-12-20, runbook 06).
+- **App names work only on the Mac, and HTTPS isn't trusted yet.** Traefik routes by name on `.30`, but only the Mac knows the names (through `/etc/hosts`), and Argo CD's page shows a certificate warning. Local DNS and cert-manager (Phase 4) fix both.
+- **MetalLB Layer 2 failover isn't seamless.** One node answers for each address. When it goes down the address moves within a second, but requests to pods on the dead node fail until Kubernetes notices. Rebooting hl-node1 (then both the announcer and the API server) gave about a minute of mixed failures (measured 2026-12-20, runbook 06).
 - **Argo CD is installed by hand** (Helm) and doesn't manage itself, so its own upgrades are runbook steps, not commits.
-- **The Argo CD UI has no proper address yet**: only a port-forward and a self-signed certificate until Traefik and cert-manager (Phase 4).
+- **The Argo CD login page is reachable from every device at home** (through Traefik, since runbook 07), so its admin password is the only thing in front of it. The password was changed from the generated one and lives in the password manager.
 - **hl-node1 is temporarily shared with a desktop workload** (Vivado in a container, [ADR-0014](decisions/0014-temporary-desktop-on-hl-node1.md)). User sessions are capped at 16 GB and k3s has CPU priority, but disk writes aren't limited, so heavy builds can slow etcd. The desktop can't power off the node, but someone at the laptop can still press its power button. [Runbook 08](runbooks/08-temporary-desktop.md) checks for that and removes it all afterwards.
 - **The admin kubeconfig can still change anything by hand.** Self-heal undoes it for what Argo CD manages; the rule is to use it for debugging only.
 - **GitHub is a dependency.** If it's unreachable, nothing new syncs; what's running keeps running.
+- **The GitHub account is effectively cluster admin.** Whatever lands on `main` is deployed. The account has two-factor authentication on, and `main` has no branch protection yet; that comes with the CI decision ([ADR-0008](decisions/0008-agents-in-ci.md)).
