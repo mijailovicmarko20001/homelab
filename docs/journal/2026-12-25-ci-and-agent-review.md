@@ -61,6 +61,12 @@ That's the case for [ADR-0008](../decisions/0008-agents-in-ci.md)'s split: deter
 - **Usage reporting** was added to the review. Its first real run: 9 turns, an API-price equivalent of $0.28. How much of the Pro plan's limits that used isn't visible to the job, so the report says so instead of guessing.
 - **Pull request #1 was merged as a merge commit,** because the ruleset wasn't on yet. From then on the ruleset allows squash merges only.
 - **Renovate's first scan** found all five kinds of dependency (`argocd`, `github-actions`, `kubernetes`, `pre-commit`, `regex`). Its first proposals wait for Monday's schedule: gitleaks v8.30.1 (grouped across the hook and CI, as configured), nginx 1.31.11 (since limited to nginx's stable line, so 1.30.9 instead), Node 26 and the `ubuntu-26.04` runner. The Traefik chart 43.4.0 waits out the 3-day minimum release age.
+- **All of them went in the same evening**, one pull request at a time, by ticking their boxes on the dashboard:
+  - **nginx 1.30.9 (#4):** Argo CD rolled `hello`'s three pods.
+  - **gitleaks v8.30.1 (#5):** its check failed on the old checksum, as designed. The new one came from the release's checksums file and matched a second, independent lookup.
+  - **Node 26 (#6):** green. Its first real test is the next own pull request, because Renovate's skip the agent review.
+  - **`ubuntu-26.04` runner (#7):** the runner works (`gitleaks` passed on it), but actionlint v1.7.12 predates it and rejected the label. `.github/actionlint.yaml` declares it until a newer actionlint knows it.
+  - **Traefik chart 43.4.0 (#8):** merged before its 3 days were up, after checking. It ships Traefik v3.8.3, so the image override came out of the values. Rendered with our values, the new chart without the override gave the same objects as the old chart with it, apart from the `helm.sh/chart` label. That label sits on the pod template, so the two pods rolled one at a time (`maxUnavailable: 0`).
 
 ## What broke and how I fixed it
 

@@ -1,15 +1,9 @@
 # Helm values for Traefik (ADR-0003, ADR-0013), synced by Argo CD from clusters/homelab/apps/traefik.yaml:
-#   chart traefik 43.3.1 from https://traefik.github.io/charts, with the image pinned to Traefik v3.8.3 below
+#   chart traefik 43.4.0 from https://traefik.github.io/charts, which ships Traefik v3.8.3
+# The image comes from the chart's own version, so a chart bump (by Renovate) is also the image bump.
 # Routing is Gateway API first (ADR-0013): the chart creates the GatewayClass `traefik` and one shared
 # Gateway, and apps attach HTTPRoutes (or TLSRoutes, for passthrough on 443) to it.
 # The Gateway API CRDs come from k3s (v1.7.0), not this chart.
-
-# v3.8.3 fixes three security advisories; chart 43.3.1 still ships v3.8.2. Its migration notes
-# don't touch this setup. Drop this override when a chart release ships v3.8.3 or later.
-image:
-  # The chart sets the repository; this comment tells Renovate which image the bare tag belongs to.
-  # renovate: datasource=docker depName=docker.io/traefik
-  tag: v3.8.3
 
 # Two replicas, one per node, so either laptop can take the traffic (see the Service below).
 deployment:

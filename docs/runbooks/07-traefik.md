@@ -20,7 +20,7 @@ How it fits together:
 - Each app adds an **HTTPRoute** in its own namespace: "requests for this hostname go to this Service", with the shared Gateway as its parent.
 - Traefik watches both and routes accordingly. The Gateway API CRDs that define these kinds come with k3s (v1.7.0), not with the chart.
 
-Version: chart `traefik` **43.3.1**, with the image pinned to Traefik **v3.8.3** in the values (the chart ships v3.8.2, which has known security issues). Find newer ones with `helm search repo traefik/traefik --versions` after `helm repo add traefik https://traefik.github.io/charts`, or on the [chart releases page](https://github.com/traefik/traefik-helm-chart/releases).
+Version: chart `traefik` **43.4.0**, which ships Traefik **v3.8.3** (first installed as 43.3.1 with v3.8.3 pinned in the values, because that chart still shipped v3.8.2 with known security issues). Renovate proposes newer charts (runbook 09); to look by hand, find newer ones with `helm search repo traefik/traefik --versions` after `helm repo add traefik https://traefik.github.io/charts`, or on the [chart releases page](https://github.com/traefik/traefik-helm-chart/releases).
 
 ## 1. Push
 
