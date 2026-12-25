@@ -52,7 +52,21 @@ That's the case for [ADR-0008](../decisions/0008-agents-in-ci.md)'s split: deter
 - **The agent review is built around the token.** The job that runs Claude has a read-only GitHub token and no credentials in `.git/config`. `/proc` is denied, because a process's environment can be read there. The report is checked for the token before a separate job posts it.
 - Renovate's own validator accepted the config (`renovate-config-validator --strict`).
 
+### Running runbook 09
+
+- **Secret scanning and push protection** were turned on with one `gh api` call. The Claude token came from `claude setup-token` with the personal Pro account.
+- **Pull request #1 passed all four checks on the first run:** `gitleaks` in 6 s, `pre-commit` in 40 s, the agent review in 1 min 13 s, and the comment.
+- **The CI review found drift the local reviewer had missed.** Runbook 00 never installed `gh`, the README didn't mention `.github/`, actionlint was missing from two descriptions, and a follow-up still called cert-manager "runbook 09". All were fixed in the same pull request. A second pair of eyes is useful even when both are the same agent: the CI run saw the whole change at once.
+- **Claude Code's own log flagged two deny rules as useless.** `Grep(//proc/**)` and `Glob(//proc/**)` do nothing, because `Read(//proc/**)` already covers every tool that reads files. Removed.
+- **Usage reporting** was added to the review. Its first real run: 9 turns, an API-price equivalent of $0.28. How much of the Pro plan's limits that used isn't visible to the job, so the report says so instead of guessing.
+- **Pull request #1 was merged as a merge commit,** because the ruleset wasn't on yet. From then on the ruleset allows squash merges only.
+- **Renovate's first scan** found all five kinds of dependency (`argocd`, `github-actions`, `kubernetes`, `pre-commit`, `regex`). Its first proposals wait for Monday's schedule: gitleaks v8.30.1 (grouped across the hook and CI, as configured), nginx 1.31.11 (since limited to nginx's stable line, so 1.30.9 instead), Node 26 and the `ubuntu-26.04` runner. The Traefik chart 43.4.0 waits out the 3-day minimum release age.
+
 ## What broke and how I fixed it
+
+- Symptom: `gh run view <run-id> --web` failed with `zsh: no such file or directory: run-id`.
+  - Cause: zsh reads `<` as "input from a file", so a placeholder in angle brackets breaks copy-paste.
+  - Fix: runbook 09 now looks up run and issue numbers itself, and uses `pr=NUMBER` where only you can choose.
 
 - Symptom: the first reviewer run said "agent type not found".
   - Cause: agents are loaded when a Claude Code session starts.
@@ -63,6 +77,6 @@ That's the case for [ADR-0008](../decisions/0008-agents-in-ci.md)'s split: deter
 
 ## Follow-ups
 
-- [ ] Runbook 09: secret scanning and push protection on, `CLAUDE_CODE_OAUTH_TOKEN` secret from the personal Pro account, first pull request, ruleset, Renovate app
+- [x] Runbook 09: secret scanning and push protection on, `CLAUDE_CODE_OAUTH_TOKEN` secret from the personal Pro account, first pull request, ruleset, Renovate app (done 2026-12-25; see "Running runbook 09" above)
 - [ ] After a few weeks of PR reviews: is the advisory comment read, and does it find things the local run didn't?
 - [ ] Later: an agent summary for Renovate PRs (needs web access, so its own look at prompt injection)
