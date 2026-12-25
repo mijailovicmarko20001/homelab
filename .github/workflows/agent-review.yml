@@ -66,6 +66,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MAX_TURNS: "40"
         run: |
           : "${CLAUDE_CODE_OAUTH_TOKEN:?the CLAUDE_CODE_OAUTH_TOKEN secret is missing (runbook 09)}"
           out="$RUNNER_TEMP/review"
@@ -80,9 +81,12 @@ jobs:
           #   they stop the obvious `git diff --no-index /proc/self/environ ...` and git's --output.
           #   The real protections are the owner-only trigger, the read-only job token and the separate
           #   comment job.
+          # JSON output carries the usage numbers next to the review text. The exit code is kept rather
+          # than stopping here, because a failed run (turn cap, error) still used the plan's limits.
+          set +e
           claude -p "$prompt" \
             --model sonnet \
-            --max-turns 40 \
+            --max-turns "$MAX_TURNS" \
             --permission-mode dontAsk \
             --allowedTools "Read" "Grep" "Glob" \
               "Bash(git diff)" "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" \
@@ -90,7 +94,27 @@ jobs:
             --disallowedTools "Write" "Edit" "NotebookEdit" "WebFetch" "WebSearch" "Agent" \
               "Read(//proc/**)" "Read(//sys/**)" \
               "Bash(*/proc/*)" "Bash(*--no-index*)" "Bash(*--output*)" \
-            --output-format text > "$out/raw.md"
+            --output-format json > "$out/result.json"
+          rc=$?
+          set -e
+
+          # Usage first, whatever happened.
+          if jq -e 'type == "object"' "$out/result.json" > /dev/null 2>&1; then
+            jq -r --arg max_turns "$MAX_TURNS" -f .github/agent-review-usage.jq "$out/result.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Claude Code returned no JSON result (exit code $rc), so this run has no usage numbers." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$rc" -ne 0 ] || jq -e '.is_error == true' "$out/result.json" > /dev/null 2>&1; then
+            result=$(jq -r '.subtype // "unknown"' "$out/result.json" 2> /dev/null || true)
+            echo "::error::Claude Code didn't finish the review (exit code $rc, result: ${result:-no JSON})."
+            exit 1
+          fi
+
+          jq -r '.result // empty' "$out/result.json" > "$out/raw.md"
+          if [ ! -s "$out/raw.md" ]; then
+            echo "::error::Claude Code finished but returned no review text."
+            exit 1
+          fi
 
           # Last check before anything leaves this job: the report must not contain the token.
           if grep -qF -- "$CLAUDE_CODE_OAUTH_TOKEN" "$out/raw.md" || grep -qE 'sk-ant-[A-Za-z0-9_-]{10,}' "$out/raw.md"; then
@@ -105,6 +129,12 @@ jobs:
             echo "It never blocks a merge; the required checks are in the \`checks\` workflow."
             echo
             cat "$out/raw.md"
+            echo
+            echo "---"
+            jq -r '"<sub>This run: \(.num_turns // "not reported") turns, " +
+              "API-price equivalent \(if .total_cost_usd == null then "not reported" else "$\((.total_cost_usd * 10000 | round) / 10000)" end) " +
+              "(an estimate; the Pro plan bills nothing per run). Tokens per model are in the summary of the workflow run.</sub>"' \
+              "$out/result.json"
           } > "$out/review.md"
           cat "$out/review.md" >> "$GITHUB_STEP_SUMMARY"
 
