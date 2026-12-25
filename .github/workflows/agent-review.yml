@@ -74,9 +74,12 @@ jobs:
 
           # dontAsk refuses every tool that isn't listed in --allowedTools; --disallowedTools is a second
           # layer, and deny rules win over allow rules.
-          # - /proc is denied because a process's environment (and so the token) can be read there, also
-          #   through git (`git diff --no-index /proc/self/environ ...`).
-          # - --output would let git write files.
+          # - Read(//proc/**) covers every file-reading tool (Read, Grep, Glob): a process's environment,
+          #   and so the token, can be read there.
+          # - The Bash rules match command text, so they're a best-effort extra layer, not a boundary:
+          #   they stop the obvious `git diff --no-index /proc/self/environ ...` and git's --output.
+          #   The real protections are the owner-only trigger, the read-only job token and the separate
+          #   comment job.
           claude -p "$prompt" \
             --model sonnet \
             --max-turns 40 \
@@ -85,7 +88,7 @@ jobs:
               "Bash(git diff)" "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" \
               "Bash(git ls-files)" "Bash(git ls-files *)" "Bash(git check-ignore *)" "Bash(git status)" \
             --disallowedTools "Write" "Edit" "NotebookEdit" "WebFetch" "WebSearch" "Agent" \
-              "Read(//proc/**)" "Read(//sys/**)" "Grep(//proc/**)" "Glob(//proc/**)" \
+              "Read(//proc/**)" "Read(//sys/**)" \
               "Bash(*/proc/*)" "Bash(*--no-index*)" "Bash(*--output*)" \
             --output-format text > "$out/raw.md"
 

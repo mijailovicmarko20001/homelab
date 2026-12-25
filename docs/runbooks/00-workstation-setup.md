@@ -12,22 +12,23 @@ All commands below run on your workstation, from the repo root.
 
 ```bash
 # on workstation
-brew install pre-commit gitleaks jq go
+brew install pre-commit gitleaks jq go gh
 ```
 
 - `pre-commit` runs checks before every `git commit` (config in `.pre-commit-config.yaml`).
 - `gitleaks` finds secrets in text (config in `.gitleaks.toml`).
 - `jq` reads JSON; the Claude Code hook needs it (macOS 15+ already ships one).
-- `go` lets pre-commit build kubeconform, the Kubernetes manifest check, at the version pinned in the config (written with Go 1.27.1).
+- `go` lets pre-commit build kubeconform (the Kubernetes manifest check) and actionlint (the GitHub Actions workflow check), at the versions pinned in the config (written with Go 1.27.1).
+- `gh` is GitHub's command line: it signs Git in to GitHub, and [runbook 09](09-ci.md) sets up CI with it.
 
 **Verify:**
 
 ```bash
 # on workstation
-pre-commit --version && gitleaks version && jq --version && go version
+pre-commit --version && gitleaks version && jq --version && go version && gh --version
 ```
 
-All four print a version.
+All five print a version.
 
 ## 2. Turn on the git hook
 
@@ -43,7 +44,7 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-Every line ends in `Passed` or `Skipped`. The first run takes a minute or two while pre-commit downloads the pinned hook versions and builds kubeconform. kubeconform downloads schemas on every run, so commits that touch manifests need internet. If `fix end of files` or `trim trailing whitespace` says `Failed`, it has already fixed the files; run the command again and it passes.
+Every line ends in `Passed` or `Skipped`. The first run takes a minute or two while pre-commit downloads the pinned hook versions and builds kubeconform and actionlint. kubeconform downloads schemas on every run, so commits that touch manifests need internet. If `fix end of files` or `trim trailing whitespace` says `Failed`, it has already fixed the files; run the command again and it passes.
 
 ## 3. Check that a secret really gets blocked
 
