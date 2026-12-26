@@ -285,10 +285,19 @@ jobs:
 
             # The body is built here from fixed fields. The fingerprint marker is the first line, where the
             # known job looks for it, so model text can't fake one. `@` gets a zero-width space after it, so
-            # model text never notifies a GitHub user.
+            # model text never notifies a GitHub user. In the body, not inside backticks: GitHub never notifies
+            # from code, and a suggested command such as `--owner "@me"` must still work when pasted. If the
+            # backticks don't pair up, every `@` gets one.
             title=$(jq -r '"[\(.focus)] \(.title | gsub("[\\r\\n]+"; " ") | .[:80])" | gsub("@"; "@\u200b")' <<< "$f")
             jq -r --arg sha "$sha" --arg repo "$REPO_URL" --arg run "$RUN_URL" '
-              def safe: gsub("@"; "@\u200b");
+              def nomention: gsub("@"; "@\u200b");
+              # Splitting on backticks puts code at the odd positions; an even count of backticks gives an
+              # odd number of parts.
+              def safe:
+                split("`") as $parts
+                | if ($parts | length) % 2 == 1
+                  then [$parts | to_entries[] | if .key % 2 == 0 then .value | nomention else .value end] | join("`")
+                  else nomention end;
               (.file | split("/") | map(@uri) | join("/")) as $path |
               "<!-- agent-finding fp=\(.fp) -->",
               "**Where:** [`\(.file)\(if .line then ":\(.line)" else "" end)`](\($repo)/blob/\($sha)/\($path)\(if .line then "#L\(.line)" else "" end))",

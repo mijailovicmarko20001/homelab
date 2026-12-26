@@ -150,7 +150,10 @@ For each card in Inbox:
   ```bash
   # on workstation, from the repo root, with N set to the issue number
   gh issue close N --reason "not planned"
+  gh issue view N --json title,state,stateReason
   ```
+
+  **Verify:** the title is the finding you meant, with `"state":"CLOSED"` and `"stateReason":"NOT_PLANNED"`. If it's the wrong issue, reopen it with `gh issue reopen N`; if the reason is wrong, reopen it and close it again with the right one.
 
 - **Fix it:** on a branch, with `Fixes #N` in the commit body, so the pull request closes the issue when it merges and the card moves to Done.
 
