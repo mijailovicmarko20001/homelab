@@ -38,7 +38,7 @@ The current phase and what's done are tracked in one place only: [docs/plan.md](
 │   ├── skills/               # /new-adr, /new-runbook
 │   └── agents/               # repo-consistency-reviewer
 ├── .github/
-│   ├── workflows/            # CI: required checks, and the advisory agent review (ADR-0008)
+│   ├── workflows/            # CI: required checks, the advisory agent review (ADR-0008), nightly agent findings (ADR-0016)
 │   ├── rulesets/             # Rules for main (applied with gh api, runbook 09)
 │   └── renovate.json         # Which pinned versions Renovate keeps up to date
 ├── docs/

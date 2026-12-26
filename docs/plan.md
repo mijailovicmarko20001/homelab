@@ -146,6 +146,12 @@ Not tied to a phase; do these when they help. Order matters within the track.
   - [x] `checks` workflow (pre-commit, full-history gitleaks) and the `main` ruleset requiring it
   - [x] Renovate for pinned versions
   - [x] Agent review on pull requests, with a token from the personal Pro plan
+- [x] Decide [ADR-0016](decisions/0016-nightly-agent-findings.md): a nightly agent run that files findings as issues on a Project board
+- [ ] Then, per ADR-0016 ([runbook 12](runbooks/12-nightly-agent-findings.md)):
+  - [x] `agent-findings` workflow, prompt and answer schema (`.github/`)
+  - [ ] Label, Project board and auto-add (runbook 12 steps 1-3)
+  - [ ] First runs by hand, including the duplicate check (steps 5-6)
+- [ ] Run it for two weeks; note in the journal which findings were useful, which were noise, and what a run used
 
 ---
 
