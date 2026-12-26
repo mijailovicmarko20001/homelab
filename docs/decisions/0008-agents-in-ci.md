@@ -49,3 +49,4 @@ Option 4, with option 3 as the advisory part:
 - **The token is the main asset:** anyone holding it can use the owner's Pro plan. If it leaks, revoke it from the Claude account, create a new one with `claude setup-token` and replace the secret.
 - **Not covered by Renovate:** Argo CD's own chart version (in runbook 05), the k3s version and kubeconform's matching Kubernetes version, and kubeconform itself with its two pinned schema commits. They stay manual (runbook 09 step 6 lists them).
 - **Reversing it:** disable or delete the ruleset in the repo settings, then remove `.github/`. Removing only `agent-review.yml` and the secret drops back to option 1.
+- **Extended by [ADR-0016](0016-nightly-agent-findings.md):** a nightly run of the same kind of agent over the whole repo, which files its findings as issues.

@@ -1,0 +1,304 @@
+# Nightly agent findings (ADR-0016, runbook 12).
+# Claude Code runs headless (`claude -p`) over the whole repo with read-only tools, one focus area per
+# weekday, and answers with at most three findings as JSON. A separate job, which never sees the Claude
+# token, files them as issues labelled agent-finding; the GitHub Project adds those to its Inbox by itself.
+#
+# Who can use the token (ADR-0016):
+# - CLAUDE_CODE_OAUTH_TOKEN is a repository secret, so the real boundary is write access to the repo:
+#   anyone who can push a branch can add a workflow of their own that reads it. Today that's the owner
+#   and the Renovate app; forks never get repo secrets.
+# - Within that, this file runs the agent only on the schedule (always the copy on main, where only the
+#   owner merges) or when the owner starts it by hand on main. The `if:` below checks who started the run
+#   (triggering_actor, so a re-run counts as the person re-running it) and the branch, because
+#   `gh workflow run --ref other-branch` would otherwise run that branch's copy of this file.
+# - The token is in the environment of one step only, and the agent's tools are read-only and offline,
+#   as in agent-review.yml.
+# - What comes back from GitHub (job known, issues: read) is the number, title and state of issues this
+#   workflow opened, never their bodies: anyone can open an issue on a public repo.
+name: agent-findings
+
+on:
+  schedule:
+    # 02:17 UTC every night. Off the full hour, when GitHub's scheduler is busiest and runs start late.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      focus:
+        description: "Area to look at (weekday: the focus of the day it runs)"
+        type: choice
+        options: [weekday, runbooks, drift, plan, tooling, decisions, manifests, docs]
+        default: weekday
+        required: false
+
+# Nothing by default; each job asks for exactly what it needs.
+permissions: {}
+
+# Never two runs at once, so they can't file the same finding twice. GitHub keeps at most one run
+# waiting; a newer one replaces it.
+concurrency:
+  group: agent-findings
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=npm depName=@anthropic-ai/claude-code
+  CLAUDE_CODE_VERSION: "2.1.358"
+  LABEL: agent-finding
+
+jobs:
+  known:
+    name: known
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.triggering_actor == github.repository_owner &&
+       github.ref == 'refs/heads/main')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: read
+    steps:
+      - name: List the findings already filed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/known"
+          # Only issues this workflow opened (author github-actions[bot], checked by jq; gh's --app filter goes
+          # through the search API, which can lag behind an issue filed minutes ago). Only number, title,
+          # state and the fingerprint from the marker on the body's first line leave this step.
+          gh issue list --repo "$GITHUB_REPOSITORY" --label "$LABEL" \
+            --state all --limit 500 --json number,title,state,stateReason,author,body \
+            | jq '[.[] | select(.author.login == "app/github-actions")
+                  | {number, title, state, stateReason,
+                     fp: ((.body // "") | [capture("^<!-- agent-finding fp=(?<fp>[0-9a-f]{12}) -->")] | .[0].fp // null)}]' \
+            > "$RUNNER_TEMP/known/known.json"
+          echo "Findings already filed: $(jq length "$RUNNER_TEMP/known/known.json")" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: known
+          path: ${{ runner.temp }}/known/known.json
+          retention-days: 7
+
+  analyse:
+    name: analyse
+    needs: known
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.triggering_actor == github.repository_owner &&
+       github.ref == 'refs/heads/main')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read   # this job's token can't write anything, even if the agent were tricked into using it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0               # the agent reads git history (when a file last changed, and why)
+          persist-credentials: false   # no job token left in .git/config for the agent to find
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Install Claude Code (pinned)
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: known
+          path: ${{ runner.temp }}/known
+
+      - name: Pick the focus
+        id: focus
+        env:
+          FOCUS_INPUT: ${{ inputs.focus }}
+        run: |
+          focus="${FOCUS_INPUT:-}"
+          if [ -z "$focus" ] || [ "$focus" = weekday ]; then
+            # One area per weekday keeps each run small and the findings varied (prompt lists them).
+            case "$(date -u +%u)" in
+              1) focus=runbooks ;;
+              2) focus=drift ;;
+              3) focus=plan ;;
+              4) focus=tooling ;;
+              5) focus=decisions ;;
+              6) focus=manifests ;;
+              7) focus=docs ;;
+            esac
+          fi
+          echo "focus=$focus" >> "$GITHUB_OUTPUT"
+          echo "Focus: **$focus**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Find improvements
+        env:
+          # From `claude setup-token` on the owner's personal Pro account (runbook 09). Only this step sees it.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FOCUS: ${{ steps.focus.outputs.focus }}
+          MAX_TURNS: "50"
+        run: |
+          : "${CLAUDE_CODE_OAUTH_TOKEN:?the CLAUDE_CODE_OAUTH_TOKEN secret is missing (runbook 09)}"
+          out="$RUNNER_TEMP/findings"
+          mkdir -p "$out"
+
+          known=$(jq -r 'if length == 0 then "(none yet)" else .[] |
+            "- #\(.number) \(.title) (\(.state | ascii_downcase)\(if .stateReason == "NOT_PLANNED" then ", not planned" else "" end))" end' \
+            "$RUNNER_TEMP/known/known.json")
+          template=$(cat .github/agent-findings-prompt.md)
+          # Quoted replacements, so a `&` in a title stays a literal `&` (bash 5.2's patsub_replacement).
+          prompt=${template//@FOCUS@/"$FOCUS"}
+          prompt=${prompt//@KNOWN@/"$known"}
+
+          # The same tool rules as agent-review.yml (see the comments there): dontAsk refuses every tool
+          # that isn't allowed, deny rules win over allow rules, and the Bash rules are a best-effort extra
+          # layer. --json-schema makes Claude Code check the answer's shape before it returns.
+          set +e
+          claude -p "$prompt" \
+            --model sonnet \
+            --max-turns "$MAX_TURNS" \
+            --permission-mode dontAsk \
+            --allowedTools "Read" "Grep" "Glob" \
+              "Bash(git diff)" "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" \
+              "Bash(git ls-files)" "Bash(git ls-files *)" "Bash(git check-ignore *)" "Bash(git status)" \
+            --disallowedTools "Write" "Edit" "NotebookEdit" "WebFetch" "WebSearch" "Agent" \
+              "Read(//proc/**)" "Read(//sys/**)" \
+              "Bash(*/proc/*)" "Bash(*--no-index*)" "Bash(*--output*)" \
+            --json-schema "$(cat .github/agent-findings.schema.json)" \
+            --output-format json > "$out/raw.json"
+          rc=$?
+          set -e
+
+          # With --json-schema, some Claude Code versions print every message as a JSON array instead of the
+          # single result object. Keep only the result, whichever shape arrived.
+          jq 'if type == "array" then (map(select(.type == "result")) | last) else . end' "$out/raw.json" \
+            > "$out/result.json" 2> /dev/null || true
+
+          # Usage first, whatever happened.
+          if jq -e 'type == "object"' "$out/result.json" > /dev/null 2>&1; then
+            jq -r --arg max_turns "$MAX_TURNS" -f .github/agent-review-usage.jq "$out/result.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Claude Code returned no JSON result (exit code $rc), so this run has no usage numbers." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$rc" -ne 0 ] || jq -e '.is_error == true' "$out/result.json" > /dev/null 2>&1; then
+            result=$(jq -r '.subtype // "unknown"' "$out/result.json" 2> /dev/null || true)
+            echo "::error::Claude Code didn't finish (exit code $rc, result: ${result:-no JSON})."
+            exit 1
+          fi
+          if ! jq -e '.structured_output.findings | type == "array"' "$out/result.json" > /dev/null; then
+            echo "::error::Claude Code finished but returned no findings list."
+            exit 1
+          fi
+
+          # Check again what the schema promised, and keep only findings about one tracked file, named
+          # exactly. --literal-pathspecs stops `:(glob)...` tricks; the exact match rules out directories.
+          jq -c '.structured_output.findings[:3][]' "$out/result.json" > "$out/candidates.jsonl"
+          : > "$out/findings.jsonl"
+          while IFS= read -r f; do
+            file=$(jq -r '.file' <<< "$f")
+            if [ -n "$file" ] && [ "$(git --literal-pathspecs ls-files -- "$file")" = "$file" ]; then
+              # The fingerprint comes from the shell, not the model: one open finding per area and file.
+              fp=$(printf '%s:%s' "$FOCUS" "$file" | sha256sum | cut -c1-12)
+              jq -c --arg focus "$FOCUS" --arg fp "$fp" '{title, severity, file, line, problem, fix} + {focus: $focus, fp: $fp}' \
+                <<< "$f" >> "$out/findings.jsonl"
+            else
+              # The path isn't echoed: it's model text, and the token check below hasn't run yet.
+              echo "Dropped a finding: its file isn't exactly one tracked file." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done < "$out/candidates.jsonl"
+          jq -s --arg sha "$GITHUB_SHA" '{sha: $sha, findings: .}' "$out/findings.jsonl" > "$out/findings.json"
+
+          # Last check before anything leaves this job (artifacts of a public repo can be downloaded by any
+          # signed-in GitHub user): the findings must not contain the token.
+          if grep -qF -- "$CLAUDE_CODE_OAUTH_TOKEN" "$out/findings.json" || grep -qE 'sk-ant-[A-Za-z0-9_-]{10,}' "$out/findings.json"; then
+            echo "::error::The findings contain what looks like a token, so they won't be filed."
+            exit 1
+          fi
+          echo "Findings tonight: $(jq '.findings | length' "$out/findings.json")" >> "$GITHUB_STEP_SUMMARY"
+
+      # Issues are filed by a separate job, so the job that ran the agent never holds a token that can write.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings/findings.json
+          retention-days: 7
+
+  file:
+    name: file
+    needs: analyse
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: known
+          path: ${{ runner.temp }}/known
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings
+
+      - name: File new findings as issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          known="$RUNNER_TEMP/known/known.json"
+          findings="$RUNNER_TEMP/findings/findings.json"
+          sha=$(jq -r '.sha' "$findings")
+          count=$(jq '.findings | length' "$findings")
+          echo "### Filed tonight" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -eq 0 ]; then
+            echo "Nothing worth filing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          filed=" "
+          for i in $(seq 0 $((count - 1))); do
+            f=$(jq -c ".findings[$i]" "$findings")
+            fp=$(jq -r '.fp' <<< "$f")
+
+            # An open issue blocks its fingerprint; so does one closed as "not planned" (the owner said no).
+            # Closed as completed may come back: that's a new problem in the same place.
+            blocker=$(jq -r --arg fp "$fp" \
+              '[.[] | select(.fp == $fp and (.state == "OPEN" or .stateReason == "NOT_PLANNED"))][0].number // empty' "$known")
+            if [ -n "$blocker" ]; then
+              echo "- Skipped \`$fp\`: already #$blocker" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            case "$filed" in
+              *" $fp "*) echo "- Skipped \`$fp\`: filed earlier in this run" >> "$GITHUB_STEP_SUMMARY"; continue ;;
+            esac
+
+            # The body is built here from fixed fields. The fingerprint marker is the first line, where the
+            # known job looks for it, so model text can't fake one. `@` gets a zero-width space after it, so
+            # model text never notifies a GitHub user.
+            title=$(jq -r '"[\(.focus)] \(.title | gsub("[\\r\\n]+"; " ") | .[:80])" | gsub("@"; "@\u200b")' <<< "$f")
+            jq -r --arg sha "$sha" --arg repo "$REPO_URL" --arg run "$RUN_URL" '
+              def safe: gsub("@"; "@\u200b");
+              (.file | split("/") | map(@uri) | join("/")) as $path |
+              "<!-- agent-finding fp=\(.fp) -->",
+              "**Where:** [`\(.file)\(if .line then ":\(.line)" else "" end)`](\($repo)/blob/\($sha)/\($path)\(if .line then "#L\(.line)" else "" end))",
+              "",
+              "**Problem**",
+              "",
+              (.problem | safe),
+              "",
+              "**Suggested fix**",
+              "",
+              (.fix | safe),
+              "",
+              "---",
+              ("<sub>Found by the nightly `agent-findings` workflow (ADR-0016) in [this run](\($run)), " +
+               "focus `\(.focus)`, severity `\(.severity)`, at commit \($sha[:7]). " +
+               "Fix it on a branch with `Fixes #` and this issue number in the pull request, " +
+               "or close it as not planned to stop it from coming back.</sub>")
+            ' <<< "$f" > "$RUNNER_TEMP/body.md"
+
+            url=$(gh issue create --repo "$GITHUB_REPOSITORY" --label "$LABEL" --title "$title" --body-file "$RUNNER_TEMP/body.md")
+            filed="$filed$fp "
+            echo "- [$title]($url)" >> "$GITHUB_STEP_SUMMARY"
+          done

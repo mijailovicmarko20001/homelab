@@ -19,3 +19,4 @@ One short file per decision. Copy [0000-template.md](0000-template.md), take the
 | [0013](0013-gateway-api-for-routing.md) | Gateway API for HTTP routing through Traefik | accepted | 2026-12-21 |
 | [0014](0014-temporary-desktop-on-hl-node1.md) | Temporary desktop workload on hl-node1, next to k3s | accepted | 2026-12-24 |
 | [0015](0015-cluster-secrets.md) | Where the cluster's secrets live | accepted | 2026-12-26 |
+| [0016](0016-nightly-agent-findings.md) | Nightly agent findings as GitHub issues on a Project board | accepted | 2026-12-26 |
