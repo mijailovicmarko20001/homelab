@@ -142,6 +142,8 @@ project=NUMBER                        # the number of the Project: gh project li
 gh project view "$project" --owner "@me" --web
 ```
 
+An issue's `@` carries an invisible zero-width space after it, so the model's text can't notify anyone. Only simple inline code keeps a plain `@`: in a code block, or a command with `<placeholders>`, retype the `@` before running it.
+
 For each card in Inbox:
 
 - **Worth doing:** drag it to Accepted.
