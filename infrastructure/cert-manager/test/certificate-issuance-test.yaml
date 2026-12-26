@@ -1,0 +1,16 @@
+# A throwaway certificate for runbook 10 step 4: proves the lab's CA issues certificates.
+# Not synced by Argo CD (only config/ is); applied by hand, then deleted with its Secret.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: issuance-test
+  namespace: cert-manager
+spec:
+  secretName: issuance-test
+  dnsNames:
+    - issuance-test.lab.home.arpa
+  duration: 1h          # the shortest cert-manager allows; it's deleted within minutes anyway
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: homelab-ca

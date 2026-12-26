@@ -66,7 +66,7 @@ Versions checked on 2026-12-26:
   - it is never committed, and Claude never handles it.
 
   If it leaks, revoke it in Bitwarden and issue a new one. Nothing in Git changes.
-- **cert-manager comes first.** The SDK server serves only HTTPS, and ESO's docs recommend cert-manager for its certificate. cert-manager starts with a self-signed internal issuer, which needs no domain. Let's Encrypt with DNS-01 follows when the domain exists, and its API token is then the first secret fetched from Bitwarden.
+- **cert-manager comes first.** The SDK server serves only HTTPS, and ESO's docs recommend cert-manager for its certificate. cert-manager starts with a self-signed internal issuer, which needs no domain. If a domain is bought, Let's Encrypt with DNS-01 follows, and its API token becomes the first real secret fetched from Bitwarden.
 - **Alpha provider.** Bitwarden's ESO provider is community-maintained and marked alpha. If it breaks, existing Kubernetes Secrets keep working; only refreshes stop. The fallback is option 1 (Sealed Secrets), with the same `Secret` names, so the apps don't notice.
 - **Rules for using it:**
   - Each secret is named in its own `ExternalSecret`, never fetched with `dataFrom.find`, which currently ignores filters and returns every secret in the organization.

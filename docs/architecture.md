@@ -152,7 +152,7 @@ flowchart LR
 2. `.30` is Traefik's Service, a `LoadBalancer` that MetalLB gave that address. One node with a ready Traefik pod (the announcer) answers your Mac's ARP question "who has .30?", and kube-proxy hands the request to Traefik on that same node (`externalTrafficPolicy: Local`, so Traefik sees your Mac's real address).
 3. Traefik reads the name the request asks for and finds the `HTTPRoute` for `hello.lab.home.arpa` ([ADR-0013](decisions/0013-gateway-api-for-routing.md)). It forwards the request to one of the hello pods, on either node. hello itself is a plain `ClusterIP` Service.
 
-Every web app shares `.30` this way, told apart by name. `https://argocd.lab.home.arpa` works the same, except that Traefik passes the encrypted connection through to Argo CD untouched (TLS passthrough) until cert-manager gives Traefik its own certificates. [networking.md](networking.md) walks through every hop.
+Every web app shares `.30` this way, told apart by name. `https://argocd.lab.home.arpa` works the same, except that Traefik passes the encrypted connection through to Argo CD untouched (TLS passthrough) until Traefik ends TLS itself with cert-manager certificates (plan, Phase 4). [networking.md](networking.md) walks through every hop.
 
 **A reboot:** k3s starts from systemd on boot. The agent reconnects to the server by itself, and pods on the rebooted node are restarted. While hl-node1 is down, the API is unavailable (pods already running on hl-node2 keep running, but nothing can be changed).
 
