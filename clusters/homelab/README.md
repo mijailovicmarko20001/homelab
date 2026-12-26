@@ -13,6 +13,8 @@ Phases 3-4. The GitOps entry point: the Argo CD app-of-apps ([ADR-0005](../../do
 | `-7` | `argocd-routes` (Argo CD's UI through Traefik; attaches to Traefik's Gateway) |
 | `-6` | `cert-manager` (the chart) |
 | `-5` | `cert-manager-config` (the lab's CA and its issuers; needs cert-manager's CRDs and webhook) |
-| `-4` and up | the next Phase 4 components, in plan order |
+| `-4` | `external-secrets` (the chart, Bitwarden's SDK server and its certificate; needs the lab's CA) |
+| `-3` | `external-secrets-config` (the Bitwarden store and a smoke test; added in runbook 11 step 5, once the token exists) |
+| `-2` | free for the next component; after that, later components need `claude-readonly` moved or the waves renumbered |
 | `-1` | `claude-readonly` |
 | `0` | apps (`hello`) |

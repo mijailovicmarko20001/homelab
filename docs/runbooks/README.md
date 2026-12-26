@@ -17,5 +17,6 @@ New runbook: use the `/new-runbook` skill in Claude Code, or copy the shape of a
 | 08 | [Temporary desktop workload on hl-node1](08-temporary-desktop.md) | side quest |
 | 09 | [CI: required checks, Renovate and an agent review](09-ci.md) | repo tooling |
 | 10 | [cert-manager](10-cert-manager.md) | 4 |
+| 11 | [External Secrets with Bitwarden](11-external-secrets.md) | 4 |
 
-Next ones (to write as we get there): 11 External Secrets with Bitwarden, ...
+Next ones (to write as we get there): Traefik's own TLS, Longhorn, ...
