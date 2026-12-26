@@ -22,9 +22,10 @@ Decide where the cluster's secrets live (Phase 4, [ADR-0015](../decisions/0015-c
 - Symptom: the first CI run on the cert-manager pull request failed `pre-commit`. kubeconform "failed downloading schema ... giving up after 3 attempt(s)" for three files, one of them MetalLB's unchanged IP pool.
 - Cause: a download problem on GitHub's runner, not the files. The same URLs answered normally from the workstation, and local hooks passed. Probably `raw.githubusercontent.com`'s request limit, since the runners share addresses (not confirmed).
 - Fix: rerunning the failed job (`gh run rerun RUN_ID --failed`) passed.
+- It came back on `main` right after the next merge, this time for 18 of 25 files, so it wasn't a one-off. The lasting fix keeps the schemas: the hook caches them in `.cache/kubeconform` (git-ignored) and runs as one process instead of one per CPU, each downloading the same schemas, and CI keeps that folder between runs with `actions/cache`. The repo needs only 14 schemas (1.8 MB); they're pinned to commits, so keeping them can't go stale. Locally, a second run takes 0.3 s.
 
 ## Follow-ups
 
-- [ ] If kubeconform's schema downloads fail again in CI, cache the schemas between runs in `checks.yml`.
+- [x] If kubeconform's schema downloads fail again in CI, cache the schemas between runs in `checks.yml`. They did, and they are now.
 - [ ] Runbook 11: External Secrets with Bitwarden, including the `bw`/`bws` deny rules in the permission template.
 - [ ] The agent review's comment once began with its own status line ("Checks are done; I'm writing up the review comment now."). The prompt could ask for the comment only.

@@ -41,14 +41,21 @@ repos:
 
   # Kubernetes schema checks: every manifest Argo CD will sync must be valid for our cluster version.
   # kubeconform ships no pre-commit hook, so this one is local; pre-commit builds the pinned
-  # version with Go (`brew install go`) on first use. Schemas are downloaded, so it needs internet.
+  # version with Go (`brew install go`) on first use. Schemas are downloaded on first use, so it needs
+  # internet once per new kind; they are kept in .cache/kubeconform (git-ignored, also cached in CI).
+  # The schema URLs below are pinned to commits, so a kept schema can never go stale.
   - repo: local
     hooks:
       - id: kubeconform
         name: kubeconform (Kubernetes manifests)
         language: golang
         additional_dependencies: [github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0]
-        entry: kubeconform
+        # kubeconform won't create its cache folder, so create it first. pre-commit appends the args and
+        # file names below, which bash passes on as "$@".
+        entry: bash -c 'mkdir -p .cache/kubeconform && exec kubeconform -cache .cache/kubeconform "$@"' --
+        # One process for all files. pre-commit otherwise splits them across processes, and each one
+        # downloads the same schemas again: GitHub limits those unauthenticated downloads (CI failed on it).
+        require_serial: true
         args:
           - -strict                        # unknown fields (a typo like `replica:`) are errors
           - -summary
