@@ -24,7 +24,7 @@ id_rsa*
 id_ed25519*
 id_ecdsa*
 
-# Encryption keys, ADR-0015: age (SOPS may come in for Ansible) and Sealed Secrets key backups (the fallback)
+# Encryption keys, ADR-0015: Sealed Secrets key backups (the fallback) and age keys, should SOPS ever be used
 *.agekey
 age-key.txt
 keys.txt
