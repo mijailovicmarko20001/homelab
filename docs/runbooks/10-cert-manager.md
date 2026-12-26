@@ -1,6 +1,6 @@
 # 10: cert-manager
 
-Installs cert-manager, which issues and renews TLS certificates inside the cluster, and gives the lab its own certificate authority (CA). Like MetalLB and Traefik, it is installed through Git, now by merging a pull request. External Secrets needs it next: Bitwarden's SDK server only serves HTTPS, and this CA signs its certificate ([runbook 11](README.md), to come). No domain is needed. Traefik keeps passing Argo CD's TLS through for now: having Traefik end TLS with certificates from this CA is a separate Phase 4 item. Run it after [07-traefik](07-traefik.md) and [09-ci](09-ci.md), from your workstation.
+Installs cert-manager, which issues and renews TLS certificates inside the cluster, and gives the lab its own certificate authority (CA). Like MetalLB and Traefik, it is installed through Git, now by merging a pull request. External Secrets needs it next: Bitwarden's SDK server only serves HTTPS, and this CA signs its certificate ([runbook 11](11-external-secrets.md)). No domain is needed. Traefik keeps passing Argo CD's TLS through for now: having Traefik end TLS with certificates from this CA is a separate Phase 4 item. Run it after [07-traefik](07-traefik.md) and [09-ci](09-ci.md), from your workstation.
 
 Why: [ADR-0015](../decisions/0015-cluster-secrets.md) (secrets from Bitwarden through External Secrets, with cert-manager first).
 
@@ -102,7 +102,7 @@ klab -n cert-manager get secret homelab-ca -o jsonpath='{.data.tls\.crt}' | base
 
 **Verify:** subject and issuer are both `CN=homelab internal CA` (it signed itself), and `notAfter` is 10 years from today.
 
-Claude can check the issuers and the certificate's status, but not the Secret: its read-only identity can't read Secrets ([ADR-0012](../decisions/0012-claude-readonly-cluster-identity.md)). Check that with the `kc` function from [runbook 04](04-claude-readonly-access.md) step 4:
+Claude can check the issuers and the certificate's status, but not the Secret: its read-only identity can't read Secrets ([ADR-0012](../decisions/0012-claude-readonly-cluster-identity.md)). Check that with the `kc` function from [runbook 04](04-claude-readonly-access.md) step 2:
 
 ```bash
 # on workstation
