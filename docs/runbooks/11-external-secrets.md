@@ -27,6 +27,13 @@ How it fits together:
 
 Version: chart `external-secrets` **3.0.0**, which ships ESO **v3.0.0** and the Bitwarden SDK server **v0.6.0** (the version this chart is released with; the newest SDK server release is v0.8.1). Renovate proposes newer charts (runbook 09); to look by hand, see the [releases page](https://github.com/external-secrets/external-secrets/releases).
 
+**On a rebuilt cluster,** everything below is already in Git, and Argo CD syncs all of it at once (the store's Application is already in `clusters/homelab/apps/`):
+
+- Skip steps 1, 3 and 5.
+- In step 2, expect eleven Applications. `external-secrets-config` stays unhealthy, and holds back the later waves (`-1`, `0`), until the token Secret exists.
+- In step 4, the machine account, `smoke-test` and the token still exist in Bitwarden: only create the Secret `bitwarden-access-token`, with the token from your password manager. If the token was revoked, create a new one as in step 4 first.
+- Then continue with step 6.
+
 ## 1. Merge the first pull request
 
 The files are committed on the branch `external-secrets`. Open its pull request; merging it installs ESO and the SDK server, not yet the store ([runbook 09](09-ci.md) step 7 explains each command).
@@ -130,7 +137,7 @@ Do this step yourself, in your own terminal: never paste the token into a chat w
 
 ## 5. Connect the store: the second pull request
 
-Done once in this repo (2026-12-26): the IDs are filled in and the Application is in `clusters/homelab/apps/`. On a rebuilt cluster, skip this step: the store syncs right after the chart (wave `-3`) and stays unhealthy, holding back the later sync waves, until step 4's token Secret exists, so do step 4 as soon as the namespace `external-secrets` is there.
+Done once in this repo (2026-12-26): the IDs are filled in and the Application is in `clusters/homelab/apps/`. On a rebuilt cluster, skip this step (see the note before step 1).
 
 The store needs your organization's and project's IDs. Both are in the address bar when you open the project `homelab` in Secrets Manager, which looks like `https://vault.bitwarden.com/#/sm/ORGANIZATION-ID/projects/PROJECT-ID/...`; if it looks different, they are the two long codes shaped like `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, the organization's first. They are identifiers, not secrets, and go into the public repo.
 

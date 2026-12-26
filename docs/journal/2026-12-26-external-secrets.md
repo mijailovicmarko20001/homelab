@@ -34,6 +34,6 @@ Install External Secrets Operator with Bitwarden's SDK server, connect it to the
 
 ## Follow-ups
 
-- [ ] Rebase pull request #14 (nightly agent findings) onto `main`, fix its commit message, and do runbook 12 steps 1-3 before it merges.
+- [ ] Rebase pull request #14 (nightly agent findings) onto `main`, fix its commit message, and do runbook 12 steps 1-3 (added by #14) before it merges.
 - [x] Confirm the CRD count from runbook 11 step 2 (25 expected). It was 25.
 - [ ] The first real secret: the DNS-01 token, once there's a domain.
