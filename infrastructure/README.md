@@ -6,5 +6,5 @@ Phases 3-5. One folder per platform component:
 - `claude-readonly/` (Phase 3): a read-only identity for Claude Code ([ADR-0012](../docs/decisions/0012-claude-readonly-cluster-identity.md), [runbook 04](../docs/runbooks/04-claude-readonly-access.md))
 - `metallb/` (Phase 4): Helm values for MetalLB in Layer 2 mode, plus its IP pool in `config/` ([ADR-0003](../docs/decisions/0003-disable-bundled-lb-and-ingress.md), [runbook 06](../docs/runbooks/06-metallb.md))
 - `traefik/` (Phase 4): Helm values for Traefik, routing with Gateway API ([ADR-0013](../docs/decisions/0013-gateway-api-for-routing.md), [runbook 07](../docs/runbooks/07-traefik.md))
-- `cert-manager/`, `sealed-secrets/` or `sops/`, `longhorn/`
+- `cert-manager/`, `external-secrets/` ([ADR-0015](../docs/decisions/0015-cluster-secrets.md)), `longhorn/`
 - `monitoring/` (kube-prometheus-stack, Loki), `velero/`

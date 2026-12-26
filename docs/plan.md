@@ -14,7 +14,7 @@ Alongside the phases runs a [repo tooling track](#repo-tooling-track) (hooks, sk
 | 1 | OS install and node prep | Both laptops run headless Debian, reachable by SSH at fixed IPs |
 | 2 | k3s by hand | `kubectl get nodes` shows 2 Ready nodes from your workstation |
 | 3 | GitOps | The cluster syncs itself from this repo |
-| 4 | Platform | LoadBalancer IPs, ingress with TLS, encrypted secrets, replicated storage |
+| 4 | Platform | LoadBalancer IPs, ingress with TLS, secrets fetched from Bitwarden (none in Git), replicated storage |
 | 5 | Observability and backups | Dashboards, logs, alerts, and a tested restore |
 | 6 | Automate and rebuild | Ansible rebuilds both nodes from scratch; restore from backup works |
 | 7 | Apps | Vaultwarden, Immich or Nextcloud, Jellyfin, remote access via Tailscale |
@@ -79,8 +79,8 @@ Install each through GitOps, one at a time, and verify before the next.
 
 - [x] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range ([runbook 06](runbooks/06-metallb.md))
 - [x] **Traefik** as ingress controller, exposed via a MetalLB IP, routing with Gateway API ([ADR-0013](decisions/0013-gateway-api-for-routing.md), [runbook 07](runbooks/07-traefik.md))
-- [ ] **cert-manager** with a ClusterIssuer (Let's Encrypt DNS-01 if you own a domain, or a self-signed/internal CA otherwise)
-- [ ] **Secrets**: Sealed Secrets or SOPS+age, recorded in a decision; first real secret committed encrypted
+- [ ] **cert-manager** with a self-signed internal issuer first (the Bitwarden SDK server needs a certificate, [ADR-0015](decisions/0015-cluster-secrets.md)); Let's Encrypt DNS-01 once the domain exists
+- [ ] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template
 - [ ] **Longhorn** for replicated volumes (needs `open-iscsi` and `nfs-common` on nodes), replica count 2
 - [ ] Local DNS: wildcard `*.lab.home.arpa` (or your domain) pointing at the Traefik IP, in the router or Pi-hole/AdGuard
 
@@ -149,6 +149,5 @@ Not tied to a phase; do these when they help. Order matters within the track.
 
 ## Open questions
 
-- Secrets: Sealed Secrets (simplest) vs SOPS+age (works outside the cluster too)
 - Domain: buy one for real TLS certs, or stay on `home.arpa` with an internal CA
 - Backup target for Velero: what off-cluster storage is available
