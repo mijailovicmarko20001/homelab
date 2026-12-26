@@ -53,12 +53,29 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-py${{ env.PYTHON_VERSION }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
+      # kubeconform's schemas (.pre-commit-config.yaml). raw.githubusercontent.com limits unauthenticated
+      # downloads, and runners share addresses, so fetching every schema on every run failed CI.
+      # Restore the newest saved set; only schemas for new kinds are downloaded.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .cache/kubeconform
+          key: kubeconform-schemas-${{ github.run_id }}
+          restore-keys: kubeconform-schemas-
+
       - name: Run every hook on every file
         env:
           # The gitleaks hook scans only staged changes, and nothing is staged in CI: it would pass
           # without reading anything. The gitleaks job below does the real scan.
           SKIP: gitleaks
         run: pre-commit run --all-files --show-diff-on-failure --color always
+
+      # Saved even when the hooks failed, so a rerun after a failed download fetches only what's missing.
+      # A new key per run, because a saved cache can't be overwritten; GitHub drops old ones by itself.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: .cache/kubeconform
+          key: kubeconform-schemas-${{ github.run_id }}
 
   gitleaks:
     name: gitleaks

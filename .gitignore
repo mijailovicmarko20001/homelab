@@ -44,3 +44,6 @@ SHA256SUMS*
 .DS_Store
 *.swp
 .idea/
+
+# Local tool caches, such as kubeconform's downloaded schemas (.pre-commit-config.yaml)
+.cache/
