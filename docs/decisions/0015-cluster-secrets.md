@@ -19,7 +19,7 @@ Versions checked on 2026-12-26:
 
 | Component | Version |
 | --- | --- |
-| External Secrets Operator | 3.0.0 (chart 3.0.0, released 2026-12-18; bundles the Bitwarden SDK server, v0.8.1) |
+| External Secrets Operator | 3.0.0 (chart 3.0.0, released 2026-12-18; bundles the Bitwarden SDK server v0.6.0 as a subchart; the SDK server's newest release is v0.8.1) |
 | cert-manager | 1.22.0 |
 | Sealed Secrets | 0.41.2 (chart 2.22.0, now at `https://bitnami.github.io/sealed-secrets`) |
 | sops | 3.13.3 |

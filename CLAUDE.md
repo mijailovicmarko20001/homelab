@@ -30,7 +30,7 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 | `docs/journal/` | Dated notes on what actually happened, including what broke. |
 | `bootstrap/` | Host config files, copied onto hosts until Ansible takes over, and `host/node-prep.sh`, which runs runbook 02's on-node steps (ADR-0010). The source of truth for those files; change the script and the runbook together. |
 | `.claude/` | Claude Code hook, skills and agent for this repo (see below). |
-| `.github/` | CI (ADR-0008, runbook 09): the `checks` and `agent-review` workflows, the agent's prompt, Renovate's config and the `main` ruleset. |
+| `.github/` | CI (ADR-0008, runbook 09): the `checks`, `agent-review` and `agent-findings` (ADR-0016, runbook 12) workflows, the agents' prompts, the findings' answer schema, Renovate's config and the `main` ruleset. |
 | `scripts/` | Workstation helper scripts, such as `metallb-failover-test.sh` (runbook 06). Written for macOS's bash 3.2. |
 | `ansible/` | Host automation (Phase 6). |
 | `clusters/homelab/` | GitOps entry point (Phase 3). |
@@ -58,12 +58,12 @@ The source of truth for a personal Kubernetes homelab. It holds documentation, r
 - **Local settings** (`.claude/settings.local.json`, git-ignored; template in `.claude/settings.local.example.json`):
   - read-only `kubectl` (`get`, `describe`, `logs`, `rollout status`, `kustomize`, ...) and `helm template`/`helm show` run without asking;
   - cluster changes (`apply`, `delete`, `scale`, `exec`, `auth reconcile`, `helm install`, `helm test`, ...) and rewriting the kubeconfig (`kubectl config set*`, `use-context`, ...) are denied, even with flags in front of the verb: changes go through Git and Argo CD (Phase 3). In read-only commands, don't put flags straight after `kubectl` or `helm` (write `kubectl auth can-i create deploy -n x`, not `kubectl -n x auth can-i create deploy`), or a pattern like `kubectl -* create *` denies them;
-  - reading kubeconfigs, SSH keys and `.env` files is denied, and so is any `kubectl` command that mentions secrets or `--raw`, wherever it appears in the command (env prefix, flags first);
+  - reading kubeconfigs, SSH keys and `.env` files is denied, and so is any `kubectl` command that mentions secrets or `--raw`, wherever it appears in the command (env prefix, flags first), and running Bitwarden's CLIs (`bw`, `bws`, also by full path or inside `$(...)`) or anything naming `BWS_ACCESS_TOKEN` or `BW_SESSION` (ADR-0015);
   - `klab` and any command naming the admin kubeconfig (`~/.kube/homelab.yaml`) are denied for Claude, so it can't step around those rules or its read-only identity: use plain `kubectl`;
   - `KUBECONFIG` points at Claude's read-only kubeconfig for the homelab (`~/.kube/homelab-claude.yaml`, runbook 04), never the admin one.
 - **Skills:** `/new-adr` for decision records, `/new-runbook` for runbooks. Use them instead of hand-rolling either.
 - **Agent:** `repo-consistency-reviewer` is a read-only check for drift between runbooks, bootstrap files, inventory and plan. Run it before committing changes to docs or bootstrap files, and when closing a phase.
-- **CI** (ADR-0008, runbook 09): the `checks` workflow (pre-commit, plus gitleaks over the whole history) becomes a required check on `main` with runbook 09's ruleset (step 5). The `agent-review` workflow runs this repo's reviewer with `claude -p` on the owner's pull requests and only comments. Keep both workflows' Actions pinned by commit SHA, keep job names in step with `.github/rulesets/main.json`, and never give the agent job write tools, web access or a write token.
+- **CI** (ADR-0008, runbook 09): the `checks` workflow (pre-commit, plus gitleaks over the whole history) becomes a required check on `main` with runbook 09's ruleset (step 5). The `agent-review` workflow runs this repo's reviewer with `claude -p` on the owner's pull requests and only comments. The `agent-findings` workflow (ADR-0016, runbook 12) runs nightly, or when the owner starts it, and files at most three findings as `agent-finding` issues; only its separate `file` job, which never sees the Claude token, may write issues. Keep the workflows' Actions pinned by commit SHA, keep job names in step with `.github/rulesets/main.json`, and never give an agent job write tools, web access or a write token.
 
 ## Conventions
 

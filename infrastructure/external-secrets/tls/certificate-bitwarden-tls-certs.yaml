@@ -1,0 +1,26 @@
+# The Bitwarden SDK server's HTTPS certificate, signed by the lab's CA (runbook 10). ESO trusts it
+# through that CA's certificate, which cert-manager also writes into this Secret as ca.crt.
+# The Secret's name and keys (tls.crt, tls.key, ca.crt) are what the SDK server's chart expects.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: bitwarden-tls-certs
+  namespace: external-secrets
+spec:
+  secretName: bitwarden-tls-certs
+  dnsNames:
+    - bitwarden-sdk-server.external-secrets.svc.cluster.local
+    - bitwarden-sdk-server.external-secrets.svc
+    - bitwarden-sdk-server
+  # The SDK server reads its certificate only when it starts. So a long life, and an early renewal:
+  # after renewing (at 3 years) the old certificate stays valid for 2 more, and any restart of the pod
+  # in that time (an upgrade, a node reboot) picks up the new one. Only cluster-internal clients use it.
+  duration: 43800h      # 5 years
+  renewBefore: 17520h   # 2 years
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: homelab-ca

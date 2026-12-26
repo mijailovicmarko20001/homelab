@@ -81,7 +81,7 @@ Install each through GitOps, one at a time, and verify before the next.
 - [x] **Traefik** as ingress controller, exposed via a MetalLB IP, routing with Gateway API ([ADR-0013](decisions/0013-gateway-api-for-routing.md), [runbook 07](runbooks/07-traefik.md))
 - [x] **cert-manager** with the lab's internal CA (the Bitwarden SDK server needs a certificate, [ADR-0015](decisions/0015-cluster-secrets.md), [runbook 10](runbooks/10-cert-manager.md))
 - [ ] **Let's Encrypt** (DNS-01) as a second issuer, if a domain is bought (see Open questions)
-- [ ] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template
+- [ ] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md), [runbook 11](runbooks/11-external-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template
 - [ ] **Traefik ends TLS itself** with cert-manager certificates (the internal CA, or Let's Encrypt with a domain); Argo CD's TLSRoute becomes an HTTPRoute
 - [ ] **Longhorn** for replicated volumes (needs `open-iscsi` and `nfs-common` on nodes), replica count 2
 - [ ] Local DNS: wildcard `*.lab.home.arpa` (or your domain) pointing at the Traefik IP, in the router or Pi-hole/AdGuard
@@ -146,6 +146,12 @@ Not tied to a phase; do these when they help. Order matters within the track.
   - [x] `checks` workflow (pre-commit, full-history gitleaks) and the `main` ruleset requiring it
   - [x] Renovate for pinned versions
   - [x] Agent review on pull requests, with a token from the personal Pro plan
+- [x] Decide [ADR-0016](decisions/0016-nightly-agent-findings.md): a nightly agent run that files findings as issues on a Project board
+- [ ] Then, per ADR-0016 ([runbook 12](runbooks/12-nightly-agent-findings.md)):
+  - [x] `agent-findings` workflow, prompt and answer schema (`.github/`)
+  - [ ] Label, Project board and auto-add (runbook 12 steps 1-3)
+  - [ ] First runs by hand, including the duplicate check (steps 5-6)
+- [ ] Run it for two weeks; note in the journal which findings were useful, which were noise, and what a run used
 
 ---
 

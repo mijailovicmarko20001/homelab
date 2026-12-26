@@ -1,5 +1,6 @@
 # Objects that the built-in `view` role leaves out: cluster-wide ones (it mostly covers namespaced
-# resources) and add-ons' custom resources. Read-only, and nothing here can contain secret values.
+# resources) and add-ons' custom resources. Read-only, and nothing here holds secret values (External Secrets' rule
+# explains its one qualification).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -55,4 +56,11 @@ rules:
   # and Challenges to `view` itself; ClusterIssuers are cluster-wide, so they are listed here. Issuers name their Secrets, never inline them.
   - apiGroups: ["cert-manager.io"]
     resources: ["clusterissuers"]
+    verbs: ["get", "list", "watch"]
+  # External Secrets (runbook 11). Its chart's `view` aggregation is off: it would add generators, some of which
+  # hold values. In this lab these three only name Secrets and Bitwarden secrets. Two features could inline a value,
+  # a store's Fake provider and literal text in an ExternalSecret's template; neither is used, and every such object
+  # comes from the public repo, where gitleaks blocks secrets.
+  - apiGroups: ["external-secrets.io"]
+    resources: ["externalsecrets", "secretstores", "clustersecretstores"]
     verbs: ["get", "list", "watch"]

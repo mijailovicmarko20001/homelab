@@ -1,0 +1,25 @@
+{
+  "$comment": "Shape of the nightly agent's answer (agent-findings.yml, ADR-0016). Claude Code validates its reply against this (--json-schema); the workflow's shell checks it again before anything becomes an issue.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "severity", "file", "problem", "fix"],
+        "properties": {
+          "title": { "type": "string", "minLength": 5, "maxLength": 80 },
+          "severity": { "type": "string", "enum": ["should-fix", "nit"] },
+          "file": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "line": { "type": "integer", "minimum": 1 },
+          "problem": { "type": "string", "minLength": 1, "maxLength": 1500 },
+          "fix": { "type": "string", "minLength": 1, "maxLength": 1500 }
+        }
+      }
+    }
+  }
+}
