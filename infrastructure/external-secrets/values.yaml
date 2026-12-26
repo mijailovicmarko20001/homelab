@@ -1,0 +1,49 @@
+# Helm values for External Secrets Operator (ADR-0015), synced by Argo CD from clusters/homelab/apps/external-secrets.yaml:
+#   chart external-secrets 3.0.0 from https://charts.external-secrets.io (ESO v3.0.0, with its
+#   bitwarden-sdk-server subchart v0.6.0, the SDK server version this chart is released and tested with)
+# One replica of each part: a Secret already copied into the cluster keeps working while ESO is down;
+# only refreshes wait.
+
+# Don't add ESO's kinds to the built-in `view` role. The chart would add every generator kind too, and
+# some (Fake generators, GeneratorStates) can hold secret values. Claude's read-only role lists the few
+# kinds it may read instead (infrastructure/claude-readonly).
+rbac:
+  aggregateToView: false
+
+# The controller: reads ExternalSecrets, fetches values through the store, writes Kubernetes Secrets.
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {cpu: 200m, memory: 256Mi}
+
+webhook:
+  # Validates ESO objects as they are applied.
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+
+certController:
+  # Keeps the webhook's own certificate up to date (ESO's built-in way, separate from cert-manager).
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+
+bitwarden-sdk-server:
+  # Bitwarden's SDK as a small HTTPS service that ESO calls; it reads its certificate from the
+  # Secret bitwarden-tls-certs (infrastructure/external-secrets/tls).
+  enabled: true
+  # The chart sets no security settings for it. Its image already runs as the distroless "nonroot"
+  # user (65532); these make that explicit, as Pod Security "restricted" requires. The root filesystem
+  # stays writable: the SDK may keep state in /state.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}

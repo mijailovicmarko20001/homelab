@@ -81,7 +81,7 @@ Install each through GitOps, one at a time, and verify before the next.
 - [x] **Traefik** as ingress controller, exposed via a MetalLB IP, routing with Gateway API ([ADR-0013](decisions/0013-gateway-api-for-routing.md), [runbook 07](runbooks/07-traefik.md))
 - [x] **cert-manager** with the lab's internal CA (the Bitwarden SDK server needs a certificate, [ADR-0015](decisions/0015-cluster-secrets.md), [runbook 10](runbooks/10-cert-manager.md))
 - [ ] **Let's Encrypt** (DNS-01) as a second issuer, if a domain is bought (see Open questions)
-- [ ] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template
+- [ ] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md), [runbook 11](runbooks/11-external-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template
 - [ ] **Traefik ends TLS itself** with cert-manager certificates (the internal CA, or Let's Encrypt with a domain); Argo CD's TLSRoute becomes an HTTPRoute
 - [ ] **Longhorn** for replicated volumes (needs `open-iscsi` and `nfs-common` on nodes), replica count 2
 - [ ] Local DNS: wildcard `*.lab.home.arpa` (or your domain) pointing at the Traefik IP, in the router or Pi-hole/AdGuard
