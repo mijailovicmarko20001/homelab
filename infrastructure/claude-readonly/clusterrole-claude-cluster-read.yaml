@@ -51,3 +51,8 @@ rules:
       - tlsstores
       - traefikservices
     verbs: ["get", "list", "watch"]
+  # cert-manager (runbook 10). Its chart adds Certificates, CertificateRequests, Issuers and ACME's Orders
+  # and Challenges to `view` itself; ClusterIssuers are cluster-wide, so they are listed here. Issuers name their Secrets, never inline them.
+  - apiGroups: ["cert-manager.io"]
+    resources: ["clusterissuers"]
+    verbs: ["get", "list", "watch"]

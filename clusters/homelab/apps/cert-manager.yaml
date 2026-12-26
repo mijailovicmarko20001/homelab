@@ -1,0 +1,45 @@
+# cert-manager (Phase 4, ADR-0015): issues and renews TLS certificates inside the cluster.
+# It comes before External Secrets because Bitwarden's SDK server only serves HTTPS.
+# Its issuers live in a separate Application (cert-manager-config.yaml), one wave later.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    # After Traefik and its routes (-8, -7); nothing before this needs certificates.
+    argocd.argoproj.io/sync-wave: "-6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: v1.22.0   # this chart's versions start with "v", unlike MetalLB's and Traefik's
+      helm:
+        releaseName: cert-manager
+        valueFiles:
+          - $values/infrastructure/cert-manager/values.yaml
+    - repoURL: https://github.com/mijailovicmarko20001/homelab.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:   # see metallb-config.yaml
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+    # All three cert-manager pods run as non-root with no capabilities, so the namespace
+    # can enforce the strictest Pod Security level.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
+    syncOptions:
+      - CreateNamespace=true

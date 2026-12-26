@@ -1,0 +1,21 @@
+# The lab's internal certificate authority. Its key is generated inside the cluster, stored in the
+# Secret homelab-ca in this namespace, and never leaves it; nothing about it is in Git but this request.
+# Clients trust the CA's certificate once, and keep trusting every certificate it signs and renews.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: homelab-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: homelab internal CA
+  secretName: homelab-ca
+  duration: 87600h      # 10 years: replacing a CA means every client trusts the new one again
+  renewBefore: 720h     # renew 30 days before it expires
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: selfsigned

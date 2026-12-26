@@ -1,0 +1,28 @@
+# cert-manager's issuers: a self-signed one that only signs the lab's own certificate authority,
+# and that CA as the issuer everything else uses. A separate Application in a later wave,
+# because these objects need cert-manager's CRDs and its webhook to be running first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: infrastructure/cert-manager/config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:   # see metallb-config.yaml: the webhook may still be starting on the first sync
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}

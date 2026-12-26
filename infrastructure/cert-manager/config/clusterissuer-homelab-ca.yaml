@@ -1,0 +1,10 @@
+# The issuer the lab's certificates name: it signs with the CA in the Secret homelab-ca.
+# A ClusterIssuer reads that Secret from cert-manager's own namespace, which is where the CA lives.
+# Let's Encrypt gets a second ClusterIssuer once the lab has a domain (plan, Phase 4).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: homelab-ca
+spec:
+  ca:
+    secretName: homelab-ca

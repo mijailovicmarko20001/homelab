@@ -79,7 +79,9 @@ Install each through GitOps, one at a time, and verify before the next.
 
 - [x] **MetalLB** (L2 mode) with a small IP pool outside the router's DHCP range ([runbook 06](runbooks/06-metallb.md))
 - [x] **Traefik** as ingress controller, exposed via a MetalLB IP, routing with Gateway API ([ADR-0013](decisions/0013-gateway-api-for-routing.md), [runbook 07](runbooks/07-traefik.md))
-- [ ] **cert-manager** with a self-signed internal issuer first (the Bitwarden SDK server needs a certificate, [ADR-0015](decisions/0015-cluster-secrets.md)); Let's Encrypt DNS-01 once the domain exists
+- [ ] **cert-manager** with the lab's internal CA (the Bitwarden SDK server needs a certificate, [ADR-0015](decisions/0015-cluster-secrets.md), [runbook 10](runbooks/10-cert-manager.md))
+- [ ] **Let's Encrypt** (DNS-01) as a second issuer, if a domain is bought (see Open questions)
+- [ ] **Traefik ends TLS itself** with cert-manager certificates (the internal CA, or Let's Encrypt with a domain); Argo CD's TLSRoute becomes an HTTPRoute
 - [ ] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template
 - [ ] **Longhorn** for replicated volumes (needs `open-iscsi` and `nfs-common` on nodes), replica count 2
 - [ ] Local DNS: wildcard `*.lab.home.arpa` (or your domain) pointing at the Traefik IP, in the router or Pi-hole/AdGuard
@@ -149,5 +151,5 @@ Not tied to a phase; do these when they help. Order matters within the track.
 
 ## Open questions
 
-- Domain: buy one for real TLS certs, or stay on `home.arpa` with an internal CA
+- Domain: buy one for Let's Encrypt certificates that every device trusts, or keep `home.arpa` with only the internal CA (runbook 10), which each device must be told to trust
 - Backup target for Velero: what off-cluster storage is available

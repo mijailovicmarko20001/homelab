@@ -1,0 +1,38 @@
+# Helm values for cert-manager (ADR-0015), synced by Argo CD from clusters/homelab/apps/cert-manager.yaml:
+#   chart cert-manager v1.22.0 from https://charts.jetstack.io (cert-manager v1.22.0)
+# One replica of each part: certificates renew weeks before they expire, so a pod that is
+# briefly down costs nothing. The issuers live in config/ (a separate Application).
+
+# The chart installs and upgrades cert-manager's CRDs, and keeps them if the chart is removed,
+# so deleting the Application can't delete every Certificate in the cluster with them.
+crds:
+  enabled: true
+  keep: true
+
+global:
+  # The chart's default is kube-system. Keeping the leader-election lease in cert-manager's own
+  # namespace means the chart creates nothing outside it except cluster-wide objects.
+  leaderElection:
+    namespace: cert-manager
+
+# The start-up check is a Helm post-install Job. Argo CD would run it after every sync;
+# runbook 10's verify step checks the same thing once.
+startupapicheck:
+  enabled: false
+
+# The controller: watches Certificates and issues, renews and stores them as Secrets.
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {cpu: 200m, memory: 256Mi}
+
+webhook:
+  # Validates cert-manager objects as they are applied.
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+
+cainjector:
+  # Copies CA certificates into the webhook configurations that need them.
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 256Mi}
