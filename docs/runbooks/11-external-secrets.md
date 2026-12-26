@@ -15,7 +15,7 @@ The files:
 | [`infrastructure/external-secrets/tls/`](../../infrastructure/external-secrets/tls/) | The SDK server's certificate, from the lab's CA (runbook 10), valid 5 years |
 | [`infrastructure/external-secrets/config/`](../../infrastructure/external-secrets/config/) | The ClusterSecretStore `bitwarden` and the ExternalSecret `smoke-test`; synced from step 5 on |
 | `application-external-secrets-config.yaml` | Application for `config/`, sync wave `-3`. It sits in `infrastructure/external-secrets/`, where nothing syncs it, until step 5 moves it to `clusters/homelab/apps/external-secrets-config.yaml` |
-| [`infrastructure/claude-readonly/clusterrole-claude-cluster-read.yaml`](../../infrastructure/claude-readonly/clusterrole-claude-cluster-read.yaml) | Lets Claude's read-only identity see ExternalSecrets and stores. In this lab they only name secrets; the two ways they could inline a value (a store's Fake provider, literal text in a template) aren't used, and anything they hold comes from the public repo |
+| [`infrastructure/claude-readonly/clusterrole-claude-cluster-read.yaml`](../../infrastructure/claude-readonly/clusterrole-claude-cluster-read.yaml) | Lets Claude's read-only identity see ExternalSecrets and stores. In this lab they only name secrets; the two ways they could inline a value (a store's Fake provider, literal text in a template) aren't used, and anything they hold comes from the public repo. Claude Code's own rule `*kubectl*secret*` still refuses any `kubectl` command whose text contains "secret", which includes these kinds' names and `-n external-secrets`, so you run those commands yourself |
 | [`.claude/settings.local.example.json`](../../.claude/settings.local.example.json) | Denies Claude Bitwarden's CLIs (`bw`, `bws`) and anything naming `BWS_ACCESS_TOKEN` or `BW_SESSION` (step 3) |
 
 How it fits together:
@@ -252,5 +252,6 @@ unset BW_TOKEN
 - Reword the secrets sentence in rule 1 of [`CLAUDE.md`](../../CLAUDE.md): the secrets now live in Bitwarden, no longer "will live ... not installed yet".
 - In [`docs/networking.md`](../networking.md), the sentence about `retry` after the wave table names MetalLB's and cert-manager's Applications; add External Secrets'.
 - If step 7's numbers were far from the requests, note what you changed.
+- Tick the "Runbook 11" follow-up in [`docs/journal/2026-12-26-cert-manager.md`](../journal/2026-12-26-cert-manager.md).
 - Write a journal entry for the day.
 - Commit on a branch, and open a pull request.
