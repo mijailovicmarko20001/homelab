@@ -1,7 +1,7 @@
 # The Argo CD UI by name: argocd.lab.home.arpa on 192.168.1.30, port 443 (runbook 07).
 # TLS passthrough: Traefik picks the route from the hostname in the TLS handshake (SNI) and forwards
 # the encrypted connection, so the login stays encrypted with Argo CD's own self-signed certificate.
-# A bridge until cert-manager: then Traefik ends TLS with a trusted certificate and this becomes an HTTPRoute,
+# A bridge until Traefik ends TLS itself with a trusted certificate (plan, Phase 4): then this becomes an HTTPRoute,
 # with Argo CD set to plain HTTP behind it (`server.insecure`, a Helm upgrade as in runbook 05).
 apiVersion: gateway.networking.k8s.io/v1
 kind: TLSRoute

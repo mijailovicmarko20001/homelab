@@ -63,7 +63,7 @@ gateway:
         from: All
     # Port 443 (the Service maps it to 8443). Passthrough: Traefik reads only the hostname the client
     # asks for (TLS SNI) and forwards the still-encrypted connection, so the app keeps its own
-    # certificate. For Argo CD until cert-manager; TLSRoutes attach here, not HTTPRoutes.
+    # certificate. For Argo CD until Traefik ends TLS itself (plan, Phase 4); TLSRoutes attach here, not HTTPRoutes.
     websecure:
       port: 8443
       protocol: TLS

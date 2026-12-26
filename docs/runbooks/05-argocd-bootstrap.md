@@ -81,7 +81,7 @@ Open the UI through a port-forward (it runs until you press Ctrl+C, so use a sec
 klab -n argocd port-forward svc/argocd-server 8080:443
 ```
 
-1. Open <https://localhost:8080>. The browser warns about the certificate: Argo CD uses a self-signed one until Phase 4 brings cert-manager. Accept it for localhost.
+1. Open <https://localhost:8080>. The browser warns about the certificate: Argo CD uses a self-signed one until Traefik ends TLS itself (plan, Phase 4). Accept it for localhost.
 2. Log in as `admin` and paste the password.
 3. **User Info** (left bar) -> **Update Password**: set a new one and save it in your password manager.
 4. Log out and back in with the new password.

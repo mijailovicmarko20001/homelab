@@ -982,7 +982,7 @@ The difference to the old `.49` walk: there are now **two TCP connections** (Mac
 
 ### TLS passthrough: Argo CD
 
-Argo CD serves HTTPS itself, with its own self-signed certificate, and Traefik has no certificates yet (cert-manager is next). So the `websecure` listener is in **Passthrough** mode:
+Argo CD serves HTTPS itself, with its own self-signed certificate, and Traefik has no certificates of its own yet (that comes later in Phase 4, see the plan). So the `websecure` listener is in **Passthrough** mode:
 
 1. The browser connects to `192.168.1.30:443` (Service port 443, pod port 8443) and starts a TLS handshake. Its first message, the ClientHello, carries the SNI `argocd.lab.home.arpa` in plain text.
 2. Traefik reads only that field, finds the TLSRoute, and opens a TCP connection to one of `argocd-server`'s pods (Service port 443, pod port 8080 **(live)**).

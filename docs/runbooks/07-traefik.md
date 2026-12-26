@@ -166,7 +166,7 @@ curl -s -m 5 http://192.168.1.49 || echo "no answer on .49"
 
 ## 6. Reach Argo CD by name (TLS passthrough)
 
-A port-forward to Argo CD dies whenever `hl-node1` restarts or the pod moves. A route through Traefik doesn't. Argo CD serves HTTPS itself, with a self-signed certificate. Traefik has no certificates yet (cert-manager is next), so it passes the encrypted connection through untouched:
+A port-forward to Argo CD dies whenever `hl-node1` restarts or the pod moves. A route through Traefik doesn't. Argo CD serves HTTPS itself, with a self-signed certificate. Traefik has no certificates of its own yet (that comes later in Phase 4, see the plan), so it passes the encrypted connection through untouched:
 
 - The Gateway's second listener, `websecure` (port 443 on the Service, 8443 on the listener), is in `Passthrough` mode. Traefik reads only the hostname the browser asks for in the TLS handshake (SNI) and forwards the connection, still encrypted.
 - [`infrastructure/argocd/routes/tlsroute-argocd.yaml`](../../infrastructure/argocd/routes/tlsroute-argocd.yaml) is a `TLSRoute` (not an HTTPRoute: Traefik can't see inside the HTTP). It sends `argocd.lab.home.arpa` to the `argocd-server` Service on port 443.
