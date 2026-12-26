@@ -284,21 +284,14 @@ jobs:
             esac
 
             # The body is built here from fixed fields. The fingerprint marker is the first line, where the
-            # known job looks for it, so model text can't fake one. `@` gets a zero-width space after it, so
-            # model text never notifies a GitHub user. In the body, inline code keeps its `@`, so a suggested
-            # command such as `--owner "@me"` still works when pasted, but only where the pairing of backticks
-            # is unambiguous; anything else gets the zero-width space everywhere, fenced blocks included.
-            title=$(jq -r '"[\(.focus)] \(.title | gsub("[\\r\\n]+"; " ") | .[:80])" | gsub("@"; "@\u200b")' <<< "$f")
+            # known job looks for it, so model text can't fake one. So that model text never notifies a GitHub
+            # user, an `@` gets a zero-width space after it unless a letter, digit or underscore comes before
+            # it: GitHub never reads `@` after those as a mention (user@example.com doesn't notify `example`).
+            # That rule ignores Markdown entirely, so no code span, link or table can get around it, and pins
+            # like `actions/checkout@<sha>` stay intact; a word-initial `@`, such as "@me", must be retyped.
+            title=$(jq -r '"[\(.focus)] \(.title | gsub("[\\r\\n]+"; " ") | .[:80])" | gsub("(?<![A-Za-z0-9_])@"; "@\u200b")' <<< "$f")
             jq -r --arg sha "$sha" --arg repo "$REPO_URL" --arg run "$RUN_URL" '
-              def nomention: gsub("@"; "@\u200b");
-              # Inline code is kept only for simple text: single backticks that pair up on every line. Escapes,
-              # HTML, fences and double backticks change how GitHub pairs them, so those fall back to nomention.
-              # Then splitting on backticks puts code at the odd positions.
-              def safe:
-                if test("\\\\|<|~~~|``") or any(split("\n")[]; (split("`") | length) % 2 == 0)
-                then nomention
-                else [split("`") | to_entries[] | if .key % 2 == 0 then .value | nomention else .value end] | join("`")
-                end;
+              def safe: gsub("(?<![A-Za-z0-9_])@"; "@\u200b");
               (.file | split("/") | map(@uri) | join("/")) as $path |
               "<!-- agent-finding fp=\(.fp) -->",
               "**Where:** [`\(.file)\(if .line then ":\(.line)" else "" end)`](\($repo)/blob/\($sha)/\($path)\(if .line then "#L\(.line)" else "" end))",
