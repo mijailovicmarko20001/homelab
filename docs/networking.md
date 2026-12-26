@@ -877,10 +877,12 @@ Chart `metallb` **0.16.2** (MetalLB v0.16.2), from `https://metallb.github.io/me
 | `-9` | `metallb-config`: the pool and the advertisement | These objects don't exist as a type until the CRDs are installed, and the webhook must be running to validate them |
 | `-8` | `traefik`: the chart, its Service and the shared Gateway | Its Service needs MetalLB's pool to get `.30` |
 | `-7` | `argocd-routes`: Argo CD's TLSRoute | It attaches to Traefik's Gateway |
+| `-6` | `cert-manager`: chart (CRDs, controller, webhook, cainjector) | Nothing before it needs certificates; External Secrets after it does |
+| `-5` | `cert-manager-config`: the lab's CA and its issuers | Like MetalLB's config: needs the CRDs and a running webhook |
 | `-1` | `claude-readonly` | Read-only identity |
 | `0` | `hello` | Its HTTPRoute attaches to Traefik's Gateway. While it had its own `.49`, it showed `Progressing` until MetalLB was working **(live events, 2026-12-20)** |
 
-Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
+Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications, and both cert-manager ones, have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
 
 ### Useful inspection commands
 
@@ -988,7 +990,7 @@ Argo CD serves HTTPS itself, with its own self-signed certificate, and Traefik h
 2. Traefik reads only that field, finds the TLSRoute, and opens a TCP connection to one of `argocd-server`'s pods (Service port 443, pod port 8080 **(live)**).
 3. From then on Traefik copies bytes in both directions without decrypting them. The handshake completes with Argo CD, which presents its own certificate (issuer `O=Argo CD`).
 
-Traefik can't see the HTTP inside, so it can't route by path or log URLs for this name: a TLSRoute matches on the hostname only. An unknown name on 443 gets Traefik's own `TRAEFIK DEFAULT CERT` and a `404`. With cert-manager, Traefik will end TLS itself with a trusted certificate, and Argo CD's route becomes an ordinary HTTPRoute.
+Traefik can't see the HTTP inside, so it can't route by path or log URLs for this name: a TLSRoute matches on the hostname only. An unknown name on 443 gets Traefik's own `TRAEFIK DEFAULT CERT` and a `404`. Once Traefik ends TLS itself with a cert-manager certificate (plan, Phase 4), Argo CD's route becomes an ordinary HTTPRoute; browsers trust it once they trust the lab's CA, or once a domain brings Let's Encrypt.
 
 ### Useful inspection commands
 
@@ -1072,7 +1074,7 @@ Everything the lab depends on, and who uses it. Nothing here is exposed to the i
 | 30000-32767 | TCP | Every node | NodePort range. Traefik uses **30463** (80) and **30877** (443) | Confirmed |
 | 32121 | TCP | Every node | Traefik Service's `healthCheckNodePort` (from `externalTrafficPolicy: Local`); MetalLB doesn't use it | Confirmed |
 | 53 | UDP + TCP | `10.43.0.10` (CoreDNS) | Name resolution for every pod. Metrics on 9153 | Confirmed |
-| 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repos `metallb.github.io` and `traefik.github.io`; image registries | Through the router's NAT |
+| 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repos `metallb.github.io`, `traefik.github.io` and `charts.jetstack.io`; image registries | Through the router's NAT |
 | 80 / 443 | TCP | Argo CD `argocd-server` Service (ClusterIP) | The UI, forwarded to the pod's 8080. Reached through Traefik's TLS passthrough, or a local `8080` port-forward | Confirmed Service ports 80, 443 |
 | 6379, 8081, 7000 | TCP | Argo CD pods, in-cluster | Redis, repo-server, ApplicationSet webhook | Cluster-internal only |
 
@@ -1082,9 +1084,9 @@ Firewalls: nothing in this lab filters traffic on the nodes besides the rules k3
 
 ## 11. What changes next
 
-Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30`, the previous item here, is done ([section 8](#8-traefik-and-the-gateway-api)).
+Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30`, the previous item here, is done ([section 8](#8-traefik-and-the-gateway-api)), and cert-manager is installed too, with the lab's own CA ([runbook 10](runbooks/10-cert-manager.md)).
 
-- **cert-manager (Phase 4).** Automates TLS certificates for the app names, via a ClusterIssuer: an internal CA, or Let's Encrypt if a domain is bought. Traefik then ends TLS itself on `websecure`, and Argo CD's TLSRoute becomes an HTTPRoute.
+- **Traefik ends TLS itself (Phase 4).** With a certificate from `homelab-ca`, or from Let's Encrypt if a domain is bought, Traefik ends TLS on `websecure`, and Argo CD's TLSRoute becomes an HTTPRoute.
 - **Local DNS (Phase 4).** The router is locked, so a Pi-hole or AdGuard Home instance would hold records like `*.lab.home.arpa -> 192.168.1.30`. Its address must be handed out by DHCP (not possible on a locked router, so devices set it by hand) or used per device, and CoreDNS can forward that zone to it through the `coredns-custom` hook shown in [section 5](#coredns-and-how-a-pod-finds-a-service).
 - **kube-vip for the API VIP (Phase 8).** A virtual IP (`.10`) that floats between the three servers, using the same ARP trick as MetalLB, so `kubectl` and the agents keep one address when a server dies. The VIP is added to `tls-san`, and the kubeconfigs switch to it. It also removes the "`hl-node1` is also the announcer and the API server" problem.
 - **A third node (Phase 8).** `hl-node3` at `.13` gets `10.42.2.0/24`, another flannel tunnel peer and another MetalLB speaker.

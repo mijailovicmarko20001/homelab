@@ -42,6 +42,7 @@ Newest first.
 
 | Date | Topic |
 | --- | --- |
+| [2026-12-26](2026-12-26-cert-manager.md) | Secrets from Bitwarden, and cert-manager with the lab's own CA |
 | [2026-12-25](2026-12-25-ci-and-agent-review.md) | What the reviewer caught, and CI with an agent review |
 | [2026-12-24](2026-12-24-temporary-desktop.md) | A temporary desktop with Vivado on hl-node1 |
 | [2026-12-21](2026-12-21-traefik.md) | Traefik, routed with the Gateway API |
