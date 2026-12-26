@@ -172,7 +172,7 @@ A port-forward to Argo CD dies whenever `hl-node1` restarts or the pod moves. A 
 - [`infrastructure/argocd/routes/tlsroute-argocd.yaml`](../../infrastructure/argocd/routes/tlsroute-argocd.yaml) is a `TLSRoute` (not an HTTPRoute: Traefik can't see inside the HTTP). It sends `argocd.lab.home.arpa` to the `argocd-server` Service on port 443.
 - The `argocd-routes` Application (wave `-7`) syncs that folder. Argo CD itself stays installed by hand ([runbook 05](05-argocd-bootstrap.md)).
 
-Your login stays encrypted all the way to Argo CD, and the browser shows the same certificate warning as with the port-forward. Unlike the port-forward, the login page is now reachable from any device on the home network, so the admin password is the only thing in front of Argo CD. With cert-manager, Traefik will end TLS itself with a trusted certificate, and this becomes an HTTPRoute.
+Your login stays encrypted all the way to Argo CD, and the browser shows the same certificate warning as with the port-forward. Unlike the port-forward, the login page is now reachable from any device on the home network, so the admin password is the only thing in front of Argo CD. Once Traefik ends TLS itself with a cert-manager certificate (plan, Phase 4), this becomes an HTTPRoute.
 
 If you haven't pushed since step 5, push. Then wait for `argocd-routes` to be `Synced` and `Healthy`, and:
 
