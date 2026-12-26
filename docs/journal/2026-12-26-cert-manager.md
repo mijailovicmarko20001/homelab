@@ -27,5 +27,5 @@ Decide where the cluster's secrets live (Phase 4, [ADR-0015](../decisions/0015-c
 ## Follow-ups
 
 - [x] If kubeconform's schema downloads fail again in CI, cache the schemas between runs in `checks.yml`. They did, and they are now.
-- [ ] Runbook 11: External Secrets with Bitwarden, including the `bw`/`bws` deny rules in the permission template.
+- [x] Runbook 11: External Secrets with Bitwarden, including the `bw`/`bws` deny rules in the permission template. Done, see [External Secrets with Bitwarden](2026-12-26-external-secrets.md).
 - [ ] The agent review's comment once began with its own status line ("Checks are done; I'm writing up the review comment now."). The prompt could ask for the comment only.

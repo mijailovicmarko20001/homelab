@@ -18,13 +18,13 @@ resources:
 webhook:
   # Validates ESO objects as they are applied.
   resources:
-    requests: {cpu: 10m, memory: 32Mi}
+    requests: {cpu: 10m, memory: 40Mi}   # measured 33 MiB idle (runbook 11 step 7)
     limits: {cpu: 200m, memory: 128Mi}
 
 certController:
   # Keeps the webhook's own certificate up to date (ESO's built-in way, separate from cert-manager).
   resources:
-    requests: {cpu: 10m, memory: 32Mi}
+    requests: {cpu: 10m, memory: 64Mi}   # measured 59 MiB idle (runbook 11 step 7)
     limits: {cpu: 200m, memory: 128Mi}
 
 bitwarden-sdk-server:

@@ -14,7 +14,7 @@ The files:
 | [`infrastructure/external-secrets/values.yaml`](../../infrastructure/external-secrets/values.yaml) | Helm values: the Bitwarden SDK server on, with the security settings `restricted` needs; ESO's kinds kept out of the built-in `view` role; resource limits |
 | [`infrastructure/external-secrets/tls/`](../../infrastructure/external-secrets/tls/) | The SDK server's certificate, from the lab's CA (runbook 10), valid 5 years |
 | [`infrastructure/external-secrets/config/`](../../infrastructure/external-secrets/config/) | The ClusterSecretStore `bitwarden` and the ExternalSecret `smoke-test`; synced from step 5 on |
-| `application-external-secrets-config.yaml` | Application for `config/`, sync wave `-3`. It sits in `infrastructure/external-secrets/`, where nothing syncs it, until step 5 moves it to `clusters/homelab/apps/external-secrets-config.yaml` |
+| [`clusters/homelab/apps/external-secrets-config.yaml`](../../clusters/homelab/apps/external-secrets-config.yaml) | Application for `config/`, sync wave `-3`. Step 5 moved it here from `infrastructure/external-secrets/`, where nothing synced it, once the token existed |
 | [`infrastructure/claude-readonly/clusterrole-claude-cluster-read.yaml`](../../infrastructure/claude-readonly/clusterrole-claude-cluster-read.yaml) | Lets Claude's read-only identity see ExternalSecrets and stores. In this lab they only name secrets; the two ways they could inline a value (a store's Fake provider, literal text in a template) aren't used, and anything they hold comes from the public repo. Claude Code's own rule `*kubectl*secret*` still refuses any `kubectl` command whose text contains "secret", which includes these kinds' names and `-n external-secrets`, so you run those commands yourself |
 | [`.claude/settings.local.example.json`](../../.claude/settings.local.example.json) | Denies Claude Bitwarden's CLIs (`bw`, `bws`) and anything naming `BWS_ACCESS_TOKEN` or `BW_SESSION` (step 3) |
 
@@ -26,6 +26,13 @@ How it fits together:
 - **The ClusterSecretStore `bitwarden`** ties it together: Bitwarden's addresses, the organization and project IDs, where the token is, where the SDK server is, and which namespaces may use it (only `external-secrets` for now).
 
 Version: chart `external-secrets` **3.0.0**, which ships ESO **v3.0.0** and the Bitwarden SDK server **v0.6.0** (the version this chart is released with; the newest SDK server release is v0.8.1). Renovate proposes newer charts (runbook 09); to look by hand, see the [releases page](https://github.com/external-secrets/external-secrets/releases).
+
+**On a rebuilt cluster,** everything below is already in Git, and Argo CD syncs all of it at once (the store's Application is already in `clusters/homelab/apps/`):
+
+- Skip steps 1, 3 and 5.
+- In step 2, expect eleven Applications. `external-secrets-config` stays unhealthy, and holds back the later waves (`-1`, `0`), until the token Secret exists.
+- In step 4, the machine account, `smoke-test` and the token still exist in Bitwarden: only create the Secret `bitwarden-access-token`, with the token from your password manager. If the token was revoked, create a new one as in step 4 first.
+- Then continue with step 6.
 
 ## 1. Merge the first pull request
 
@@ -130,6 +137,8 @@ Do this step yourself, in your own terminal: never paste the token into a chat w
 
 ## 5. Connect the store: the second pull request
 
+Done once in this repo (2026-12-26): the IDs are filled in and the Application is in `clusters/homelab/apps/`. On a rebuilt cluster, skip this step (see the note before step 1).
+
 The store needs your organization's and project's IDs. Both are in the address bar when you open the project `homelab` in Secrets Manager, which looks like `https://vault.bitwarden.com/#/sm/ORGANIZATION-ID/projects/PROJECT-ID/...`; if it looks different, they are the two long codes shaped like `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, the organization's first. They are identifiers, not secrets, and go into the public repo.
 
 Fill them in, and move the store's Application to where Argo CD syncs it. Replace both placeholders in the first two lines with the IDs from the address bar:
@@ -207,7 +216,7 @@ kc auth can-i get secrets -n external-secrets                                # n
 klab -n external-secrets top pods
 ```
 
-**Verify:** each pod uses well under its limit (256 MiB for the controller, 128 MiB for the others). If one is above its request (64 MiB for the controller, 32 MiB for the others), raise the request in `values.yaml` to about what it uses, in a pull request.
+**Verify:** each pod uses well under its limit (256 MiB for the controller, 128 MiB for the others). If one is above its request (64 MiB for the controller and the cert-controller, 40 MiB for the webhook, 32 MiB for the SDK server), raise the request in `values.yaml` to about what it uses, in a pull request.
 
 ## 8. If something is stuck
 

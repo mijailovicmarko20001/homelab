@@ -879,10 +879,12 @@ Chart `metallb` **0.16.2** (MetalLB v0.16.2), from `https://metallb.github.io/me
 | `-7` | `argocd-routes`: Argo CD's TLSRoute | It attaches to Traefik's Gateway |
 | `-6` | `cert-manager`: chart (CRDs, controller, webhook, cainjector) | Nothing before it needs certificates; External Secrets after it does |
 | `-5` | `cert-manager-config`: the lab's CA and its issuers | Like MetalLB's config: needs the CRDs and a running webhook |
+| `-4` | `external-secrets`: chart (CRDs, controller, webhook, cert-controller, Bitwarden's SDK server) and the SDK server's certificate | The certificate needs the lab's CA from `-5` |
+| `-3` | `external-secrets-config`: the Bitwarden store and the test secret | Needs the CRDs, a running webhook and the SDK server, and the hand-made token Secret |
 | `-1` | `claude-readonly` | Read-only identity |
 | `0` | `hello` | Its HTTPRoute attaches to Traefik's Gateway. While it had its own `.49`, it showed `Progressing` until MetalLB was working **(live events, 2026-12-20)** |
 
-Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications, and both cert-manager ones, have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
+Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications, both cert-manager ones and both External Secrets ones have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
 
 ### Useful inspection commands
 
@@ -1074,7 +1076,7 @@ Everything the lab depends on, and who uses it. Nothing here is exposed to the i
 | 30000-32767 | TCP | Every node | NodePort range. Traefik uses **30463** (80) and **30877** (443) | Confirmed |
 | 32121 | TCP | Every node | Traefik Service's `healthCheckNodePort` (from `externalTrafficPolicy: Local`); MetalLB doesn't use it | Confirmed |
 | 53 | UDP + TCP | `10.43.0.10` (CoreDNS) | Name resolution for every pod. Metrics on 9153 | Confirmed |
-| 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repos `metallb.github.io`, `traefik.github.io` and `charts.jetstack.io`; image registries | Through the router's NAT |
+| 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repos `metallb.github.io`, `traefik.github.io`, `charts.jetstack.io` and `charts.external-secrets.io`; image registries; Bitwarden's `api.bitwarden.com` and `identity.bitwarden.com` (from the SDK server) | Through the router's NAT |
 | 80 / 443 | TCP | Argo CD `argocd-server` Service (ClusterIP) | The UI, forwarded to the pod's 8080. Reached through Traefik's TLS passthrough, or a local `8080` port-forward | Confirmed Service ports 80, 443 |
 | 6379, 8081, 7000 | TCP | Argo CD pods, in-cluster | Redis, repo-server, ApplicationSet webhook | Cluster-internal only |
 
@@ -1084,7 +1086,7 @@ Firewalls: nothing in this lab filters traffic on the nodes besides the rules k3
 
 ## 11. What changes next
 
-Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30`, the previous item here, is done ([section 8](#8-traefik-and-the-gateway-api)), and cert-manager is installed too, with the lab's own CA ([runbook 10](runbooks/10-cert-manager.md)).
+Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30`, the previous item here, is done ([section 8](#8-traefik-and-the-gateway-api)), cert-manager is installed too, with the lab's own CA ([runbook 10](runbooks/10-cert-manager.md)), and External Secrets fetches secrets from Bitwarden ([runbook 11](runbooks/11-external-secrets.md)).
 
 - **Traefik ends TLS itself (Phase 4).** With a certificate from `homelab-ca`, or from Let's Encrypt if a domain is bought, Traefik ends TLS on `websecure`, and Argo CD's TLSRoute becomes an HTTPRoute.
 - **Local DNS (Phase 4).** The router is locked, so a Pi-hole or AdGuard Home instance would hold records like `*.lab.home.arpa -> 192.168.1.30`. Its address must be handed out by DHCP (not possible on a locked router, so devices set it by hand) or used per device, and CoreDNS can forward that zone to it through the `coredns-custom` hook shown in [section 5](#coredns-and-how-a-pod-finds-a-service).
