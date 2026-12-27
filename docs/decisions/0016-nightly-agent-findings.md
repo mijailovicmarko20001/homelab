@@ -32,7 +32,7 @@ Option 1: an `agent-findings` workflow runs every night (and on demand), focuses
   - the job that runs the agent has a read-only token and the same read-only, offline tool rules as the PR review; the Claude token is in the environment of that one step only;
   - what it reads back from GitHub (a separate job with `issues: read`) is the number, title and state of issues that the workflow itself opened, never issue bodies or anything a stranger wrote;
   - its findings are structured JSON, checked by the shell (at most three, files that exist, the token grep), and a separate job with only `issues: write` turns them into issues;
-  - `@` mentions in the model's text are neutralised, so a finding never notifies a GitHub user. Only an `@` that follows a letter, digit or underscore is left alone, because GitHub never reads that as a mention.
+  - `@` mentions in the model's text are neutralised, so a finding never notifies a GitHub user. Only an `@` that follows a letter or digit is left alone, because GitHub never reads that as a mention.
 - **Duplicates:** each finding gets a fingerprint (focus area + file), computed by the shell. An open issue blocks the same fingerprint. Closing an issue as "not planned" blocks it for good, so that's how to say "stop suggesting this"; a duplicate is closed as a duplicate instead, which doesn't block.
 - **Not included:** the agent doesn't open pull requests. That needs write tools and a write token, and would be its own decision.
 - **Reversing it:** disable the workflow (`gh workflow disable agent-findings.yml`) or delete `agent-findings.yml` and its prompt; the issues and the Project stay until removed by hand.

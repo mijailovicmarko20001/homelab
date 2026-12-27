@@ -142,7 +142,7 @@ project=NUMBER                        # the number of the Project: gh project li
 gh project view "$project" --owner "@me" --web
 ```
 
-In an issue, an `@` at the start of a word carries an invisible zero-width space after it, so the model's text can't notify anyone. An `@` right after a letter or digit, as in `actions/checkout@<sha>`, is left as it is. Before running a copied command with a word-initial `@`, such as `--owner "@me"`, delete the `@` and retype it.
+In an issue, an `@` at the start of a word carries an invisible zero-width space after it, so the model's text can't notify anyone. An `@` right after a letter or digit, as in `actions/checkout@<sha>`, is left as it is. The space sits after the `@`, so retyping only the `@` keeps it: in a command copied from an issue, delete the whole word (for example `"@me"`, quotes included) and type it again. The commands in this runbook can be pasted as they are.
 
 For each card in Inbox:
 
