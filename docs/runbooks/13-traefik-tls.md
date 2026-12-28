@@ -34,7 +34,7 @@ klab -n cert-manager get secret homelab-ca -o jsonpath='{.data.tls\.crt}' | base
 openssl x509 -in ~/homelab-ca.crt -noout -subject -enddate
 ```
 
-**Verify:** the subject contains `homelab internal CA`, and `notAfter` is in December 2036. If either is missing, the export picked up something else: run the first line again.
+**Verify:** the subject contains `homelab internal CA`, and `notAfter` is about ten years after the CA was created (December 2036 for the current one). If either is missing, the export picked up something else: run the first line again.
 
 Trust it for the whole Mac. Safari, Chrome and most command-line tools use the System keychain:
 
@@ -66,14 +66,14 @@ git checkout -- infrastructure/argocd/routes/configmap-homelab-ca.yaml
 
 ## 3. Merge
 
-The other files are committed on the branch `traefik-tls`. Commit the CA's certificate with them, and open the pull request ([runbook 09](09-ci.md) step 7 explains each command):
+The other files are committed on the branch `traefik-tls`. Commit the CA's certificate with them, and open the pull request ([runbook 09](09-ci.md) step 7 explains each command). On a rebuild, use your new branch's name wherever this step says `traefik-tls`, and give the pull request your own title. `--title` is there because, with more than one commit, `--fill` would title the pull request after the branch, and the squash merge takes its commit title from it:
 
 ```bash
 # on workstation, from the repo root, on the branch traefik-tls
 git add infrastructure/argocd/routes/configmap-homelab-ca.yaml
 git commit -m "Add the lab CA's public certificate for Argo CD's backend TLS (runbook 13)"
 git push -u origin HEAD
-gh pr create --fill
+gh pr create --fill --title "End TLS at Traefik and re-encrypt to Argo CD (ADR-0017, runbook 13)"
 sleep 10; gh pr checks --watch        # right after a push, it can still show the previous commit's checks
 gh pr view --comments                 # the agent review
 ```
@@ -193,7 +193,7 @@ security verify-cert -c ~/homelab-ca.crt
   - section 10's ports table (443 and 8443);
   - the troubleshooting rows about TLSRoutes and `TRAEFIK DEFAULT CERT`;
   - "What changes next".
-- In [runbook 07](07-traefik.md), point its TLSRoute and certificate-warning steps to this runbook, and replace its link to `tlsroute-argocd.yaml`, which no longer exists.
+- In [runbook 07](07-traefik.md), step 6 already says that this runbook replaces it. Rewrite it to describe the HTTPS route through Traefik, or shorten it to a pointer here, and update step 7's TLSRoute row the same way.
 - In [runbook 05](05-argocd-bootstrap.md), reword "a self-signed one until Traefik ends TLS itself": the port-forward now gets Argo CD's certificate from the lab's CA, which isn't valid for `localhost`, so the browser still warns there.
 - Write a journal entry for the day.
 - Commit on a branch, and open a pull request.

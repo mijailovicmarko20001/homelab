@@ -176,14 +176,14 @@ Within about 3 minutes, Argo CD creates `external-secrets-config` (wave `-3`).
 
 ```bash
 # on workstation
-klab -n argocd get applications       # all eleven Synced and Healthy
+klab -n argocd get applications       # all eleven Synced and Healthy (twelve after runbook 13)
 klab get clustersecretstore bitwarden
 klab -n external-secrets get externalsecret smoke-test
 ```
 
 **Verify:**
 
-- `external-secrets-config` is `Synced` and `Healthy`, next to the ten from before.
+- `external-secrets-config` is `Synced` and `Healthy`, next to the ten from before (eleven after runbook 13).
 - The store shows `STATUS` `Valid` and `READY` `True`: ESO reached the SDK server, which logged in to Bitwarden with the token.
 - The ExternalSecret shows `STATUS` `SecretSynced` and `READY` `True`.
 
