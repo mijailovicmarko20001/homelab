@@ -48,32 +48,43 @@ security verify-cert -c ~/homelab-ca.crt
 
 ## 2. Put the CA's certificate in Git
 
-Traefik checks Argo CD's certificate against the ConfigMap `homelab-ca`. Its file in Git has a placeholder where the certificate goes; this fills it in. It also works later, when the file already holds an older certificate:
+Traefik checks Argo CD's certificate against the ConfigMap `homelab-ca`. Its file in Git holds the CA's public certificate: the one from 2026-12-28, added together with this runbook's other files. Compare it with the cluster's CA, exported in step 1:
 
 ```bash
-# on workstation, from the repo root, on the branch traefik-tls (on a rebuild: on a new branch)
+# on workstation, from the repo root
+git switch main && git pull --ff-only
 f=infrastructure/argocd/routes/configmap-homelab-ca.yaml
-{ sed '/^  ca\.crt: |$/q' "$f"; sed 's/^/    /' ~/homelab-ca.crt; } > "$f.new" && mv "$f.new" "$f"
-sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "$f" | sed 's/^    //' | openssl x509 -noout -subject
+sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "$f" | sed 's/^    //' | openssl x509 -noout -fingerprint -sha256
+openssl x509 -in ~/homelab-ca.crt -noout -fingerprint -sha256
 ```
 
-**Verify:** the last command prints the same subject as in step 1. If it prints an error, the file lost its indentation. Restore it, then run the whole block above again:
+**Verify:** both lines print a `sha256 Fingerprint=...`. If they're the same, Git already has the right certificate: skip to step 4. If they differ (a rebuilt cluster has a new CA), replace it on a new branch:
+
+```bash
+# on workstation, from the repo root
+git switch -c lab-ca-certificate
+f=infrastructure/argocd/routes/configmap-homelab-ca.yaml
+{ sed '/^  ca\.crt: |$/q' "$f"; sed 's/^/    /' ~/homelab-ca.crt; } > "$f.new" && mv "$f.new" "$f"
+sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "$f" | sed 's/^    //' | openssl x509 -noout -fingerprint -sha256
+```
+
+**Verify:** the last line prints the same fingerprint as `~/homelab-ca.crt` above. If it prints an error, the file lost its indentation. Restore it, then run the whole block above again, without its first line (the branch exists already):
 
 ```bash
 # on workstation, from the repo root
 git checkout -- infrastructure/argocd/routes/configmap-homelab-ca.yaml
 ```
 
-## 3. Merge
+## 3. Merge the new certificate
 
-The other files are committed on the branch `traefik-tls`. Commit the CA's certificate with them, and open the pull request ([runbook 09](09-ci.md) step 7 explains each command). On a rebuild, use your new branch's name wherever this step says `traefik-tls`, and give the pull request your own title. `--title` is there because, with more than one commit, `--fill` would title the pull request after the branch, and the squash merge takes its commit title from it:
+Only when step 2 replaced the certificate. Commit it and open a pull request ([runbook 09](09-ci.md) step 7 explains each command):
 
 ```bash
-# on workstation, from the repo root, on the branch traefik-tls
+# on workstation, from the repo root, on the branch lab-ca-certificate
 git add infrastructure/argocd/routes/configmap-homelab-ca.yaml
-git commit -m "Add the lab CA's public certificate for Argo CD's backend TLS (runbook 13)"
+git commit -m "Replace the lab CA's public certificate for Argo CD's backend TLS (runbook 13)"
 git push -u origin HEAD
-gh pr create --fill --title "End TLS at Traefik and re-encrypt to Argo CD (ADR-0017, runbook 13)"
+gh pr create --fill
 sleep 10; gh pr checks --watch        # right after a push, it can still show the previous commit's checks
 gh pr view --comments                 # the agent review
 ```
@@ -98,12 +109,12 @@ Then clean up:
 # on workstation, from the repo root
 git switch main
 git pull --ff-only
-git branch -D traefik-tls
+git branch -D lab-ca-certificate
 ```
 
 ## 4. Watch Argo CD switch over
 
-Within about 3 minutes, Argo CD syncs Traefik's new Gateway, creates `traefik-tls`, and moves `argocd-routes`. For a minute or two during the switch, `https://argocd.lab.home.arpa` doesn't answer, and `hello` and `argocd-routes` can show Degraded while their HTTPS listener doesn't exist yet. If you need the UI in that time, use the port-forward from [runbook 05](05-argocd-bootstrap.md).
+The first time, the switch starts when the pull request that added this runbook's files is merged. Within about 3 minutes, Argo CD syncs Traefik's new Gateway, creates `traefik-tls`, and moves `argocd-routes`. For a minute or two during the switch, `https://argocd.lab.home.arpa` doesn't answer, and `hello` and `argocd-routes` can show Degraded while their HTTPS listener doesn't exist yet. If you need the UI in that time, use the port-forward from [runbook 05](05-argocd-bootstrap.md).
 
 ```bash
 # on workstation
@@ -168,11 +179,11 @@ Then open <https://argocd.lab.home.arpa> in the browser: no warning, and the loc
 | `traefik-tls` stays `Progressing` | The wildcard certificate isn't issued, so its ListenerSet waits (wave `1`) | `klab -n traefik describe certificate lab-wildcard`, and cert-manager's logs: `klab -n cert-manager logs deploy/cert-manager --tail=50` |
 | The ListenerSet isn't `Accepted` | Traefik's Gateway doesn't allow it yet (the `traefik` Application hasn't synced the new values) | `klab -n traefik describe listenerset lab-https`; `klab -n traefik get gateway traefik-gateway -o yaml` shows `allowedListeners` |
 | HTTPS shows `TRAEFIK DEFAULT CERT` | No listener serves that name with a certificate: the ListenerSet isn't programmed, or the name isn't under `*.lab.home.arpa` | The ListenerSet's status (step 4) and Traefik's logs: `klab -n traefik logs deploy/traefik --tail=50` |
-| Argo CD answers `Internal Server Error` or `Bad Gateway` | Traefik doesn't accept Argo CD's certificate: the ConfigMap still holds the placeholder or another CA's certificate, or `argocd-server-tls` isn't issued yet (Argo CD then serves its own self-signed one) | `klab -n argocd describe backendtlspolicy argocd-server`; `klab -n argocd get certificate argocd-server-tls`; step 2's verify against the file in Git |
+| Argo CD answers `Internal Server Error` or `Bad Gateway` | Traefik doesn't accept Argo CD's certificate: the ConfigMap holds another CA's certificate (step 2's fingerprints differ), or `argocd-server-tls` isn't issued yet (Argo CD then serves its own self-signed one) | `klab -n argocd describe backendtlspolicy argocd-server`; `klab -n argocd get certificate argocd-server-tls`; step 2's verify against the file in Git |
 | The browser still warns | The Mac doesn't trust the CA (step 1's verify), Firefox uses its own store, or the browser cached the old certificate | Step 1; reload the page, or restart the browser |
 | `hello` or `argocd-routes` stays Degraded for more than 5 minutes | Their HTTPS listener doesn't exist: `traefik-tls` isn't Healthy | The rows above |
 
-**On a rebuilt cluster,** the lab's CA is new. Its certificate in Git and on your Mac are then the old one's: Argo CD's UI answers with an error, and browsers warn. Remove the old CA from the Mac, then do steps 1 and 2 again and merge the new ConfigMap through a pull request:
+**On a rebuilt cluster,** the lab's CA is new. Its certificate in Git and on your Mac are then the old one's: Argo CD's UI answers with an error, and browsers warn. Remove the old CA from the Mac, then do steps 1 to 3 again:
 
 ```bash
 # on workstation
