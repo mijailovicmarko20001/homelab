@@ -122,6 +122,7 @@ klab -n argocd get applications                     # traefik-tls is new; all tw
 klab get certificate -A                             # lab-wildcard and argocd-server-tls: READY True
 klab -n traefik get listenerset lab-https -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}{"\n"}'
 klab -n argocd get backendtlspolicy argocd-server -o jsonpath='{.status.ancestors[*].conditions[?(@.type=="Accepted")].status}{"\n"}'
+klab -n argocd logs deploy/argocd-server | grep 'Loading TLS' | tail -1
 ```
 
 **Verify:**
@@ -130,6 +131,7 @@ klab -n argocd get backendtlspolicy argocd-server -o jsonpath='{.status.ancestor
 - Both new certificates show `READY` `True`, next to `homelab-ca` and `bitwarden-tls-certs`.
 - The ListenerSet prints `True` (programmed into Traefik).
 - The BackendTLSPolicy prints `True` (accepted by Traefik).
+- Argo CD's last `Loading TLS configuration` line ends with `argocd/argocd-server-tls`: it switched to the lab CA's certificate. If it still ends with `argocd-secret`, see step 6.
 
 ## 5. Check HTTPS from the Mac
 
@@ -179,7 +181,7 @@ Then open <https://argocd.lab.home.arpa> in the browser: no warning, and the loc
 | `traefik-tls` stays `Progressing` | The wildcard certificate isn't issued, so its ListenerSet waits (wave `1`) | `klab -n traefik describe certificate lab-wildcard`, and cert-manager's logs: `klab -n cert-manager logs deploy/cert-manager --tail=50` |
 | The ListenerSet isn't `Accepted` | Traefik's Gateway doesn't allow it yet (the `traefik` Application hasn't synced the new values) | `klab -n traefik describe listenerset lab-https`; `klab -n traefik get gateway traefik-gateway -o yaml` shows `allowedListeners` |
 | HTTPS shows `TRAEFIK DEFAULT CERT` | No listener serves that name with a certificate: the ListenerSet isn't programmed, or the name isn't under `*.lab.home.arpa` | The ListenerSet's status (step 4) and Traefik's logs: `klab -n traefik logs deploy/traefik --tail=50` |
-| Argo CD answers `Internal Server Error` or `Bad Gateway` | Traefik doesn't accept Argo CD's certificate: the ConfigMap holds another CA's certificate (step 2's fingerprints differ), or `argocd-server-tls` isn't issued yet (Argo CD then serves its own self-signed one) | `klab -n argocd describe backendtlspolicy argocd-server`; `klab -n argocd get certificate argocd-server-tls`; step 2's verify against the file in Git |
+| Argo CD answers `Internal Server Error` or `Bad Gateway` | Traefik doesn't accept Argo CD's certificate: the ConfigMap holds another CA's certificate (step 2's fingerprints differ), or Argo CD still serves its own self-signed one: `argocd-server-tls` isn't issued yet, or Argo CD didn't reload (its Secret lacks the label `app.kubernetes.io/part-of: argocd` that the Certificate's `secretTemplate` sets) | Traefik's log names the reason: `klab -n traefik logs deploy/traefik --tail=50 \| grep 500` (`unknown authority`: a certificate from another CA). Argo CD's log says which certificate it loaded: `klab -n argocd logs deploy/argocd-server \| grep 'Loading TLS'` should end with `argocd-server-tls`, not `argocd-secret`. Then `klab -n argocd get certificate argocd-server-tls`, and step 2's fingerprints |
 | The browser still warns | The Mac doesn't trust the CA (step 1's verify), Firefox uses its own store, or the browser cached the old certificate | Step 1; reload the page, or restart the browser |
 | `hello` or `argocd-routes` stays Degraded for more than 5 minutes | Their HTTPS listener doesn't exist: `traefik-tls` isn't Healthy | The rows above |
 
