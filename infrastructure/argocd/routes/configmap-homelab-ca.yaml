@@ -13,4 +13,14 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"   # before the policy that references it
 data:
   ca.crt: |
-    HOMELAB_CA_CERTIFICATE
+    -----BEGIN CERTIFICATE-----
+    MIIBfzCCASagAwIBAgIUcNj6qUtXEYqeIG0MUFFGteG7nLAwCgYIKoZIzj0EAwIw
+    HjEcMBoGA1UEAxMTaG9tZWxhYiBpbnRlcm5hbCBDQTAeFw0yNjEyMjYwMTAzMDJa
+    Fw0zNjEyMjMwMTAzMDJaMB4xHDAaBgNVBAMTE2hvbWVsYWIgaW50ZXJuYWwgQ0Ew
+    WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARxZgpLGzlBL8rkq9tcsDOfL9/P0m1Y
+    JmxChS3nfxrF2Pxu9insr0/KcQ5sIgiCXZl8B7Ud5Rlq8V0RTKCxbfMWo0IwQDAO
+    BgNVHQ8BAf8EBAMCAoQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUhJInJQzm
+    QVyUCYnZi69mC5uMZQswCgYIKoZIzj0EAwIDRwAwRAIgW5SThRH7jYsZoZSgJA0y
+    riNyZSc7rmpKl+LJpb0zR2sCIFd/LROe8QAtHMzeRELKEiHU8/5kuo4CX0PyE8ie
+    p1MY
+    -----END CERTIFICATE-----
