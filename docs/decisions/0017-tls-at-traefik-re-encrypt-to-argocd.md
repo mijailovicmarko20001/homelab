@@ -27,7 +27,7 @@ Option 3. Traefik ends TLS for `*.lab.home.arpa` with a wildcard certificate fro
 - No more certificate warning on a device that trusts the lab's CA. Every app gets HTTPS by attaching its HTTPRoute to the `lab-https` listener.
 - Plain HTTP for any `*.lab.home.arpa` name is redirected to HTTPS. `hello` keeps answering on plain HTTP as well, because earlier runbooks and the failover test use it.
 - The CA's public certificate is in Git (`infrastructure/argocd/routes/configmap-homelab-ca.yaml`). That's safe, because it can't sign anything without the CA's key. But a rebuilt cluster makes a new CA: the certificate in Git and on every device must be replaced ([runbook 13](../runbooks/13-traefik-tls.md)). trust-manager could copy it automatically, at the cost of one more component; that's worth revisiting if more backends need the CA.
-- Two certificates now renew every 90 days. Traefik and Argo CD both reload theirs without a restart.
+- Two certificates now renew every 90 days. Traefik and Argo CD both reload theirs without a restart; Argo CD only because its Secret carries the label `app.kubernetes.io/part-of: argocd`, which the Certificate sets.
 - The `argocd` command-line tool, if used through Traefik, needs `--grpc-web`.
 - It replaces [ADR-0013](0013-gateway-api-for-routing.md)'s expectation that Argo CD would serve plain HTTP behind Traefik (`server.insecure`).
 - Reversing it: restore the passthrough listener in Traefik's values and the TLSRoute from Git history, move `argocd-routes` back to wave `-7`, and remove `infrastructure/traefik/tls/` and its Application.
