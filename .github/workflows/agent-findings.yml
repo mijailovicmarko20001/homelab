@@ -284,11 +284,18 @@ jobs:
             esac
 
             # The body is built here from fixed fields. The fingerprint marker is the first line, where the
-            # known job looks for it, so model text can't fake one. `@` gets a zero-width space after it, so
-            # model text never notifies a GitHub user.
-            title=$(jq -r '"[\(.focus)] \(.title | gsub("[\\r\\n]+"; " ") | .[:80])" | gsub("@"; "@\u200b")' <<< "$f")
+            # known job looks for it, so model text can't fake one. So that model text never notifies a GitHub
+            # user, an `@` gets a zero-width space after it unless a letter or digit comes before it: GitHub
+            # never reads `@` after those as a mention (user@example.com doesn't notify `example`), and Markdown
+            # never removes them. Not `_`: Markdown can turn it into italics (`_@name_`). The rule ignores code
+            # spans, links and tables, so none of them can get around it, and pins like
+            # `actions/checkout@<sha>` stay intact; a word-initial `@`, such as "@me", must be retyped. An `@`
+            # written as an HTML entity (`&#64;`, `&#x40;`, `&commat;`) renders as one, so it gets the same.
+            title=$(jq -r '
+              "[\(.focus)] \(.title | gsub("[\\r\\n]+"; " ") | .[:80])"
+              | gsub("&#0*64;|&#[xX]0*40;|&commat;"; "@") | gsub("(?<![A-Za-z0-9])@"; "@\u200b")' <<< "$f")
             jq -r --arg sha "$sha" --arg repo "$REPO_URL" --arg run "$RUN_URL" '
-              def safe: gsub("@"; "@\u200b");
+              def safe: gsub("&#0*64;|&#[xX]0*40;|&commat;"; "@") | gsub("(?<![A-Za-z0-9])@"; "@\u200b");
               (.file | split("/") | map(@uri) | join("/")) as $path |
               "<!-- agent-finding fp=\(.fp) -->",
               "**Where:** [`\(.file)\(if .line then ":\(.line)" else "" end)`](\($repo)/blob/\($sha)/\($path)\(if .line then "#L\(.line)" else "" end))",

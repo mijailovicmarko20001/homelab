@@ -142,6 +142,8 @@ project=NUMBER                        # the number of the Project: gh project li
 gh project view "$project" --owner "@me" --web
 ```
 
+In an issue, an `@` at the start of a word carries an invisible zero-width space after it, so the model's text can't notify anyone. An `@` right after a letter or digit, as in `actions/checkout@<sha>`, is left as it is. The space sits after the `@`, so retyping only the `@` keeps it: in a command copied from an issue, delete the whole word (for example `"@me"`, quotes included) and type it again. The commands in this runbook can be pasted as they are.
+
 For each card in Inbox:
 
 - **Worth doing:** drag it to Accepted.
@@ -150,7 +152,10 @@ For each card in Inbox:
   ```bash
   # on workstation, from the repo root, with N set to the issue number
   gh issue close N --reason "not planned"
+  gh issue view N --json title,state,stateReason
   ```
+
+  **Verify:** the title is the finding you meant, with `"state":"CLOSED"` and `"stateReason":"NOT_PLANNED"`. If it's the wrong issue, reopen it with `gh issue reopen N`; if the reason is wrong, reopen it and close it again with the right one.
 
 - **Fix it:** on a branch, with `Fixes #N` in the commit body, so the pull request closes the issue when it merges and the card moves to Done.
 
