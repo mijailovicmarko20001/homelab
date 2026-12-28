@@ -74,14 +74,14 @@ Copy the generated password to the clipboard without printing it:
 klab -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d | pbcopy
 ```
 
-Open the UI through a port-forward (it runs until you press Ctrl+C, so use a second terminal tab). Once Traefik is up, <https://argocd.lab.home.arpa> works without one ([runbook 07](07-traefik.md), step 6).
+Open the UI through a port-forward (it runs until you press Ctrl+C, so use a second terminal tab). Once Traefik ends TLS with the lab's CA, <https://argocd.lab.home.arpa> works without one ([runbook 13](13-traefik-tls.md), step 5).
 
 ```bash
 # on workstation
 klab -n argocd port-forward svc/argocd-server 8080:443
 ```
 
-1. Open <https://localhost:8080>. The browser warns about the certificate: Argo CD uses a self-signed one until Traefik ends TLS itself (plan, Phase 4). Accept it for localhost.
+1. Open <https://localhost:8080>. The browser warns about the certificate. On a fresh install Argo CD uses a self-signed one. After runbook 13 its certificate comes from the lab's CA, but it's issued for Argo CD's names inside the cluster, not `localhost`, so the browser still warns. Accept it for localhost.
 2. Log in as `admin` and paste the password.
 3. **User Info** (left bar) -> **Update Password**: set a new one and save it in your password manager.
 4. Log out and back in with the new password.

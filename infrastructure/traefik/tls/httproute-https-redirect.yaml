@@ -6,6 +6,8 @@ kind: HTTPRoute
 metadata:
   name: https-redirect
   namespace: traefik
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # with the HTTPS listener, so HTTP never redirects to a listener that isn't there yet
 spec:
   parentRefs:
     - name: traefik-gateway

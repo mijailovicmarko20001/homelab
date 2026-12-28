@@ -57,7 +57,7 @@ f=infrastructure/argocd/routes/configmap-homelab-ca.yaml
 sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "$f" | sed 's/^    //' | openssl x509 -noout -subject
 ```
 
-**Verify:** the last command prints the same subject as in step 1. If it prints an error, the file lost its indentation. Restore it, then run the `sed` line from the block above again:
+**Verify:** the last command prints the same subject as in step 1. If it prints an error, the file lost its indentation. Restore it, then run the whole block above again:
 
 ```bash
 # on workstation, from the repo root
@@ -149,6 +149,16 @@ openssl s_client -connect 192.168.1.30:443 -servername argocd.lab.home.arpa </de
 
 **Verify:** `Verify return code: 0 (ok)`. The certificate's issuer is `homelab internal CA`, its name is `DNS:*.lab.home.arpa`, and it expires about 90 days from now.
 
+The browser needs the name too. Until local DNS exists (Phase 4), the Mac's `/etc/hosts` provides it. Runbook 07 added this line in a step it now skips, so add it here if it's missing:
+
+```bash
+# on workstation
+grep -q 'argocd\.lab\.home\.arpa' /etc/hosts || echo '192.168.1.30 argocd.lab.home.arpa' | sudo tee -a /etc/hosts
+dscacheutil -q host -a name argocd.lab.home.arpa
+```
+
+**Verify:** `dscacheutil` prints `ip_address: 192.168.1.30`.
+
 Then open <https://argocd.lab.home.arpa> in the browser: no warning, and the lock shows a certificate issued by `homelab internal CA`. Log in as before.
 
 ## 6. If something is stuck
@@ -193,7 +203,10 @@ security verify-cert -c ~/homelab-ca.crt
   - section 10's ports table (443 and 8443);
   - the troubleshooting rows about TLSRoutes and `TRAEFIK DEFAULT CERT`;
   - "What changes next".
-- In [runbook 07](07-traefik.md), step 6 already says that this runbook replaces it. Rewrite it to describe the HTTPS route through Traefik, or shorten it to a pointer here, and update step 7's TLSRoute row the same way.
-- In [runbook 05](05-argocd-bootstrap.md), reword "a self-signed one until Traefik ends TLS itself": the port-forward now gets Argo CD's certificate from the lab's CA, which isn't valid for `localhost`, so the browser still warns there.
+- Update [runbook 07](07-traefik.md):
+  - the file table at the top: the `values.yaml` row (no passthrough listener), and the `argocd-routes` and `infrastructure/argocd/routes/` rows (wave `-3`, an HTTPRoute with a BackendTLSPolicy);
+  - "How it fits together": the Gateway has only the `web` listener, and HTTPS comes from the ListenerSet;
+  - step 2: `argocd-routes` is wave `-3`, after cert-manager, so it doesn't come up with Traefik;
+  - step 6 already says that this runbook replaces it: rewrite it to describe the HTTPS route through Traefik, or shorten it to a pointer here, and update step 7's TLSRoute row the same way.
 - Write a journal entry for the day.
 - Commit on a branch, and open a pull request.
