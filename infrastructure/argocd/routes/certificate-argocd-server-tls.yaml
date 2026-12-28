@@ -1,7 +1,8 @@
 # Argo CD's own server certificate, from the lab's CA (ADR-0017). Traefik ends the browser's TLS, then opens
 # a second TLS connection to argocd-server and checks this certificate against the lab's CA
-# (backendtlspolicy-argocd-server.yaml). argocd-server reads the Secret argocd-server-tls by that name and
-# reloads it on renewal without a restart; until it exists, it serves a self-signed certificate of its own.
+# (backendtlspolicy-argocd-server.yaml). argocd-server reads the Secret argocd-server-tls by that name; until
+# it exists, it serves a self-signed certificate of its own. It reloads its settings, this Secret included,
+# only when an object labelled app.kubernetes.io/part-of=argocd changes, hence the label on the Secret below.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -11,6 +12,11 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"   # before the policy and the route that rely on it
 spec:
   secretName: argocd-server-tls
+  secretTemplate:
+    labels:
+      # Without it, argocd-server never notices the Secret appear or renew: it kept its self-signed
+      # certificate on 2026-12-28, and would keep an old certificate past renewal until it expired.
+      app.kubernetes.io/part-of: argocd
   dnsNames:
     - argocd-server.argocd.svc.cluster.local   # the name Traefik checks (the policy's hostname)
     - argocd-server.argocd.svc
