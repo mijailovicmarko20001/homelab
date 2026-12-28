@@ -1,0 +1,29 @@
+# Adds the HTTPS listener to Traefik's shared Gateway (ADR-0017). Traefik ends TLS here with the wildcard
+# certificate, and routes the decrypted requests like any HTTPRoute.
+# A ListenerSet rather than a listener in infrastructure/traefik/values.yaml: Traefik syncs before
+# cert-manager, and a Gateway listener pointing at a Secret that doesn't exist yet makes Argo CD mark the
+# Gateway Degraded, which would stall every later sync wave. Here it syncs after its certificate.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: lab-https
+  namespace: traefik
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # after the certificate is Ready
+spec:
+  parentRef:
+    kind: Gateway
+    name: traefik-gateway   # the Gateway allows ListenerSets from its own namespace (allowedListeners)
+  listeners:
+    - name: https
+      port: 8443            # Traefik's websecure entry point; the Service maps 443 to it
+      protocol: HTTPS
+      hostname: "*.lab.home.arpa"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: lab-wildcard-tls
+      # HTTPRoutes from any namespace may attach, as on the Gateway's HTTP listener: each app has its own.
+      allowedRoutes:
+        namespaces:
+          from: All

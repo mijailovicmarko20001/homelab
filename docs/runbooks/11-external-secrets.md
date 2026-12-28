@@ -30,7 +30,7 @@ Version: chart `external-secrets` **3.0.0**, which ships ESO **v3.0.0** and the 
 **On a rebuilt cluster,** everything below is already in Git, and Argo CD syncs all of it at once (the store's Application is already in `clusters/homelab/apps/`):
 
 - Skip steps 1, 3 and 5.
-- In step 2, expect eleven Applications. `external-secrets-config` stays unhealthy, and holds back the later waves (`-1`, `0`), until the token Secret exists.
+- In step 2, expect twelve Applications (eleven before runbook 13). `external-secrets-config` stays unhealthy, and holds back the later waves (`-1`, `0`), until the token Secret exists.
 - In step 4, the machine account, `smoke-test` and the token still exist in Bitwarden: only create the Secret `bitwarden-access-token`, with the token from your password manager. If the token was revoked, create a new one as in step 4 first.
 - Then continue with step 6.
 
@@ -176,14 +176,14 @@ Within about 3 minutes, Argo CD creates `external-secrets-config` (wave `-3`).
 
 ```bash
 # on workstation
-klab -n argocd get applications       # all eleven Synced and Healthy
+klab -n argocd get applications       # all eleven Synced and Healthy (twelve after runbook 13)
 klab get clustersecretstore bitwarden
 klab -n external-secrets get externalsecret smoke-test
 ```
 
 **Verify:**
 
-- `external-secrets-config` is `Synced` and `Healthy`, next to the ten from before.
+- `external-secrets-config` is `Synced` and `Healthy`, next to the ten from before (eleven after runbook 13).
 - The store shows `STATUS` `Valid` and `READY` `True`: ESO reached the SDK server, which logged in to Bitwarden with the token.
 - The ExternalSecret shows `STATUS` `SecretSynced` and `READY` `True`.
 

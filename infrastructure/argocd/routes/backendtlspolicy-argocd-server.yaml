@@ -1,0 +1,22 @@
+# Tells Traefik to use TLS on its way to argocd-server, and how to check the certificate it gets back
+# (ADR-0017): signed by the lab's CA (the ConfigMap homelab-ca) and valid for the Service's full name.
+# Without it, Traefik would speak plain HTTP to a port that only answers TLS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: argocd-server
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # after the CA bundle and the certificate
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: argocd-server
+      sectionName: https   # the Service's port 443, which the HTTPRoute sends traffic to
+  validation:
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: homelab-ca
+    hostname: argocd-server.argocd.svc.cluster.local

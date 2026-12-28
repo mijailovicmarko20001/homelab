@@ -1,0 +1,26 @@
+# The lab CA's public certificate, which Traefik uses to check argocd-server's certificate
+# (backendtlspolicy-argocd-server.yaml, ADR-0017). Public by design: it's what every client trusts, and it
+# can't sign anything without the CA's key, which stays in the Secret homelab-ca in cert-manager.
+# Copied here by hand (runbook 13 step 2), because nothing in the cluster copies it into a ConfigMap.
+# A rebuilt cluster generates a new CA: copy the new certificate here again, or Traefik rejects
+# argocd-server and the UI answers with an error.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homelab-ca
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"   # before the policy that references it
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBfzCCASagAwIBAgIUcNj6qUtXEYqeIG0MUFFGteG7nLAwCgYIKoZIzj0EAwIw
+    HjEcMBoGA1UEAxMTaG9tZWxhYiBpbnRlcm5hbCBDQTAeFw0yNjEyMjYwMTAzMDJa
+    Fw0zNjEyMjMwMTAzMDJaMB4xHDAaBgNVBAMTE2hvbWVsYWIgaW50ZXJuYWwgQ0Ew
+    WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARxZgpLGzlBL8rkq9tcsDOfL9/P0m1Y
+    JmxChS3nfxrF2Pxu9insr0/KcQ5sIgiCXZl8B7Ud5Rlq8V0RTKCxbfMWo0IwQDAO
+    BgNVHQ8BAf8EBAMCAoQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUhJInJQzm
+    QVyUCYnZi69mC5uMZQswCgYIKoZIzj0EAwIDRwAwRAIgW5SThRH7jYsZoZSgJA0y
+    riNyZSc7rmpKl+LJpb0zR2sCIFd/LROe8QAtHMzeRELKEiHU8/5kuo4CX0PyE8ie
+    p1MY
+    -----END CERTIFICATE-----

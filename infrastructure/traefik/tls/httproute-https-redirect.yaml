@@ -1,0 +1,22 @@
+# Sends plain-HTTP requests for any *.lab.home.arpa name to HTTPS (ADR-0017). A route that names a host
+# exactly wins over this wildcard, so hello keeps answering on plain HTTP too: the earlier runbooks and
+# the failover test (runbook 06) use it as the simplest check.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: traefik
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # with the HTTPS listener, so HTTP never redirects to a listener that isn't there yet
+spec:
+  parentRefs:
+    - name: traefik-gateway
+      sectionName: web   # the Gateway's HTTP listener
+  hostnames:
+    - "*.lab.home.arpa"
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301   # the port follows from the scheme (443), so it isn't written in the address

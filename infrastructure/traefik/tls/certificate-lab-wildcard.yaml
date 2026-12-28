@@ -1,0 +1,28 @@
+# The certificate Traefik serves for every *.lab.home.arpa app on 443 (ADR-0017, runbook 13), signed by the
+# lab's CA (runbook 10). A device trusts it once it trusts that CA. Traefik reads the Secret
+# lab-wildcard-tls directly and picks up each renewal by itself, so a short lifetime costs nothing.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lab-wildcard
+  namespace: traefik
+  annotations:
+    # Before the ListenerSet (wave 1) that uses it, so the listener never points at a missing Secret.
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  secretName: lab-wildcard-tls
+  dnsNames:
+    - "*.lab.home.arpa"
+  duration: 2160h      # 90 days
+  renewBefore: 720h    # renew 30 days before it expires
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  # macOS and iOS reject a server certificate without the "server auth" usage, even from a CA you trust.
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: homelab-ca

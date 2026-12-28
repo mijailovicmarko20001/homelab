@@ -166,10 +166,12 @@ curl -s -m 5 http://192.168.1.49 || echo "no answer on .49"
 
 ## 6. Reach Argo CD by name (TLS passthrough)
 
+> **Replaced by [runbook 13](13-traefik-tls.md).** Traefik now ends TLS itself and re-encrypts to Argo CD ([ADR-0017](../decisions/0017-tls-at-traefik-re-encrypt-to-argocd.md)): the passthrough listener and the TLSRoute below no longer exist, so this step's checks can't pass. Skip it, also on a rebuilt cluster, and check Argo CD's route with runbook 13 steps 4 and 5. The rest of this step is kept as a record of how it first worked.
+
 A port-forward to Argo CD dies whenever `hl-node1` restarts or the pod moves. A route through Traefik doesn't. Argo CD serves HTTPS itself, with a self-signed certificate. Traefik has no certificates of its own yet (that comes later in Phase 4, see the plan), so it passes the encrypted connection through untouched:
 
 - The Gateway's second listener, `websecure` (port 443 on the Service, 8443 on the listener), is in `Passthrough` mode. Traefik reads only the hostname the browser asks for in the TLS handshake (SNI) and forwards the connection, still encrypted.
-- [`infrastructure/argocd/routes/tlsroute-argocd.yaml`](../../infrastructure/argocd/routes/tlsroute-argocd.yaml) is a `TLSRoute` (not an HTTPRoute: Traefik can't see inside the HTTP). It sends `argocd.lab.home.arpa` to the `argocd-server` Service on port 443.
+- `infrastructure/argocd/routes/tlsroute-argocd.yaml` (removed by runbook 13) was a `TLSRoute` (not an HTTPRoute: Traefik can't see inside the HTTP). It sends `argocd.lab.home.arpa` to the `argocd-server` Service on port 443.
 - The `argocd-routes` Application (wave `-7`) syncs that folder. Argo CD itself stays installed by hand ([runbook 05](05-argocd-bootstrap.md)).
 
 Your login stays encrypted all the way to Argo CD, and the browser shows the same certificate warning as with the port-forward. Unlike the port-forward, the login page is now reachable from any device on the home network, so the admin password is the only thing in front of Argo CD. Once Traefik ends TLS itself with a cert-manager certificate (plan, Phase 4), this becomes an HTTPRoute.
@@ -209,7 +211,7 @@ echo '192.168.1.30 argocd.lab.home.arpa' | sudo tee -a /etc/hosts
   - `NotAllowedByListeners` means the Gateway's listener doesn't allow routes from the `hello` namespace (`namespacePolicy` in the values).
   - `NoMatchingParent` means the `parentRefs` name, namespace or `sectionName` doesn't match the Gateway.
 - **`404` with the hostname**: the `Host` the request sent doesn't match `hostnames` in the HTTPRoute. Check the spelling in both places.
-- **`https://argocd.lab.home.arpa` shows `TRAEFIK DEFAULT CERT` and a `404`**: no TLSRoute matched, so Traefik answered itself. Check the TLSRoute's conditions (step 6) and that `hostnames` matches the name you typed. `NotAllowedByListeners` on a TLSRoute means it named a listener that isn't `TLS` with `Passthrough`, or one that doesn't allow the `argocd` namespace.
+- **`https://argocd.lab.home.arpa` shows `TRAEFIK DEFAULT CERT` and a `404`** (before runbook 13; after it, see runbook 13 step 6): no TLSRoute matched, so Traefik answered itself. Check the TLSRoute's conditions (step 6) and that `hostnames` matches the name you typed. `NotAllowedByListeners` on a TLSRoute means it named a listener that isn't `TLS` with `Passthrough`, or one that doesn't allow the `argocd` namespace.
 - **Both Traefik pods on one node** (for example after a node reboot): the spread rule is a preference, not a requirement, so that a single node can run both. Move one back with `klab -n traefik rollout restart deployment traefik`.
 
 ## 8. Record it
