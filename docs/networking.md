@@ -33,8 +33,8 @@ If you read nothing else, read this.
 - **Pods live on a private network inside the cluster**: `10.42.0.0/16`, one `/24` slice per node. **Services live on another**: `10.43.0.0/16`. Neither exists on the home LAN. Flannel carries pod traffic between the nodes inside VXLAN tunnels (UDP 8472).
 - **A Service is a stable virtual IP in front of changing pods.** `kube-proxy` on every node turns that virtual IP into real pod IPs with iptables rules (a destination rewrite called DNAT).
 - **MetalLB gives a Service a real LAN address** (from its pool `192.168.1.30` to `.49`). In Layer 2 mode, one node answers the "who has this IP?" question (ARP) for that address, so traffic from the LAN arrives at that node, and `kube-proxy` forwards it to a pod.
-- **Traefik is the one entry point for web apps**, on `192.168.1.30`. It picks the app by the name the client asked for (the HTTP `Host` header, or the TLS SNI for passthrough), following Gateway API routes. Apps themselves stay plain `ClusterIP` Services.
-- **Today's example:** `http://hello.lab.home.arpa` (the `hello` app) reaches Traefik on `.30`, which sends it to an nginx pod on either node. `hl-node2` currently announces `.30` **(live)**. `https://argocd.lab.home.arpa` reaches Argo CD the same way, still encrypted.
+- **Traefik is the one entry point for web apps**, on `192.168.1.30`. It picks the app by the name the client asked for (the HTTP `Host` header; for HTTPS, Traefik ends TLS first and then reads the same header), following Gateway API routes. Apps themselves stay plain `ClusterIP` Services.
+- **Today's example:** `http://hello.lab.home.arpa` (the `hello` app) reaches Traefik on `.30`, which sends it to an nginx pod on either node. `hl-node2` currently announces `.30` **(live)**. HTTPS works the same way: Traefik ends TLS with a wildcard certificate from the lab's CA, and for `https://argocd.lab.home.arpa` re-encrypts to Argo CD.
 
 ```mermaid
 flowchart LR
@@ -876,15 +876,16 @@ Chart `metallb` **0.16.2** (MetalLB v0.16.2), from `https://metallb.github.io/me
 | `-10` | `metallb`: chart (CRDs, controller, speakers, webhook) | Everything else needs these |
 | `-9` | `metallb-config`: the pool and the advertisement | These objects don't exist as a type until the CRDs are installed, and the webhook must be running to validate them |
 | `-8` | `traefik`: the chart, its Service and the shared Gateway | Its Service needs MetalLB's pool to get `.30` |
-| `-7` | `argocd-routes`: Argo CD's TLSRoute | It attaches to Traefik's Gateway |
 | `-6` | `cert-manager`: chart (CRDs, controller, webhook, cainjector) | Nothing before it needs certificates; External Secrets after it does |
 | `-5` | `cert-manager-config`: the lab's CA and its issuers | Like MetalLB's config: needs the CRDs and a running webhook |
 | `-4` | `external-secrets`: chart (CRDs, controller, webhook, cert-controller, Bitwarden's SDK server) and the SDK server's certificate | The certificate needs the lab's CA from `-5` |
+| `-4` | `traefik-tls`: Traefik's wildcard certificate, the ListenerSet `lab-https` with the HTTPS listener, and the redirect to HTTPS | The certificate needs the lab's CA from `-5`. The HTTPS listener isn't in Traefik's own values (`-8`): a Gateway listener whose certificate doesn't exist yet makes Argo CD mark the Gateway Degraded, which would stall every later wave ([ADR-0017](decisions/0017-tls-at-traefik-re-encrypt-to-argocd.md)) |
 | `-3` | `external-secrets-config`: the Bitwarden store and the test secret | Needs the CRDs, a running webhook and the SDK server, and the hand-made token Secret |
+| `-3` | `argocd-routes`: Argo CD's HTTPRoute, its server certificate, the BackendTLSPolicy and the CA ConfigMap | Its route attaches to the HTTPS listener from `-4`. It shares `-3` with the store, so it doesn't wait for the Bitwarden token on a rebuilt cluster |
 | `-1` | `claude-readonly` | Read-only identity |
-| `0` | `hello` | Its HTTPRoute attaches to Traefik's Gateway. While it had its own `.49`, it showed `Progressing` until MetalLB was working **(live events, 2026-12-20)** |
+| `0` | `hello` | Its HTTPRoute attaches to Traefik's Gateway (`web`) and to the HTTPS listener from `-4`. While it had its own `.49`, it showed `Progressing` until MetalLB was working **(live events, 2026-12-20)** |
 
-Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications, both cert-manager ones and both External Secrets ones have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
+Even with waves, "Healthy" means the controller pod is Running, not that its webhook is ready to answer. The first sync can lose that race, and a failed automatic sync isn't retried for the same commit by default. So both MetalLB Applications, both cert-manager ones, both External Secrets ones, `traefik`, `traefik-tls` and `argocd-routes` (every Application except `claude-readonly` and `hello`) have `retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}`: retry after 10 s, 20 s, 40 s and so on, up to 3 minutes, five times.
 
 ### Useful inspection commands
 
@@ -931,16 +932,17 @@ Routing is configured with the **Gateway API** ([ADR-0013](decisions/0013-gatewa
 | Object | Who owns it | Here **(live)** |
 | --- | --- | --- |
 | **GatewayClass** | The controller: "I implement Gateways of this class" | `traefik`, controller `traefik.io/gateway-controller`, `ACCEPTED` `True` |
-| **Gateway** | The platform: which ports and protocols are open, and which namespaces may attach routes | `traefik-gateway` in `traefik`, address `192.168.1.30`, two listeners (below) |
-| **HTTPRoute** | Each app, in its own namespace: "this hostname goes to this Service" | `hello` in `hello`: `hello.lab.home.arpa` to Service `hello` port 80, on listener `web` |
-| **TLSRoute** | The same for encrypted traffic Traefik can't look inside | `argocd-server` in `argocd`: `argocd.lab.home.arpa` to Service `argocd-server` port 443, on listener `websecure` |
+| **Gateway** | The platform: which ports and protocols are open, and which namespaces may attach routes | `traefik-gateway` in `traefik`, address `192.168.1.30`, the listener `web`; it accepts ListenerSets from its own namespace (`allowedListeners`) |
+| **ListenerSet** | Adds listeners to a Gateway from a separate object, so another Application can own them | `lab-https` in `traefik`: the listener `https`, with the wildcard certificate `lab-wildcard-tls` ([ADR-0017](decisions/0017-tls-at-traefik-re-encrypt-to-argocd.md)) |
+| **HTTPRoute** | Each app, in its own namespace: "this hostname goes to this Service" | `hello` in `hello`: `hello.lab.home.arpa` to Service `hello` port 80, on `web` and `https`. `argocd-server` in `argocd`: `argocd.lab.home.arpa` to Service `argocd-server` port 443, on `https`. `https-redirect` in `traefik`: any other `*.lab.home.arpa` on `web` gets a `301` to HTTPS |
+| **BackendTLSPolicy** | The app, for a Service that speaks TLS itself: "connect with TLS, and check the certificate like this" | `argocd-server` in `argocd`: TLS to the Service's `https` port, certificate checked against the ConfigMap `homelab-ca` for `argocd-server.argocd.svc.cluster.local` |
 
-The two listeners **(live)**:
+The two listeners, one from the Gateway and one from the ListenerSet **(live)**:
 
 | Listener | Port in the pod | Port on the Service | Protocol | Routes allowed from |
 | --- | --- | --- | --- | --- |
-| `web` | `8000` | `80` (NodePort `30463`) | HTTP | All namespaces; 1 route attached |
-| `websecure` | `8443` | `443` (NodePort `30877`) | TLS, `Passthrough` | All namespaces; 1 route attached |
+| `web` | `8000` | `80` (NodePort `30463`) | HTTP | All namespaces; 2 routes attached (`hello`, `https-redirect`) |
+| `https` (ListenerSet `lab-https`) | `8443` | `443` (NodePort `30877`) | HTTPS, `Terminate`, hostname `*.lab.home.arpa` | All namespaces; 2 routes attached |
 
 The chart runs Traefik as a non-root user on the unprivileged ports 8000 and 8443, which suits the namespace's `restricted` Pod Security level. The Service maps the usual 80 and 443 onto them, so clients never notice.
 
@@ -984,15 +986,19 @@ In words:
 
 The difference to the old `.49` walk: there are now **two TCP connections** (Mac to Traefik, Traefik to the pod), with an application in the middle that understands HTTP. That's what makes name-based routing, access logs, and later TLS certificates and middlewares possible.
 
-### TLS passthrough: Argo CD
+### HTTPS: Traefik ends TLS, and re-encrypts to Argo CD
 
-Argo CD serves HTTPS itself, with its own self-signed certificate, and Traefik has no certificates of its own yet (that comes later in Phase 4, see the plan). So the `websecure` listener is in **Passthrough** mode:
+Since [runbook 13](runbooks/13-traefik-tls.md), Traefik ends TLS itself ([ADR-0017](decisions/0017-tls-at-traefik-re-encrypt-to-argocd.md)):
 
-1. The browser connects to `192.168.1.30:443` (Service port 443, pod port 8443) and starts a TLS handshake. Its first message, the ClientHello, carries the SNI `argocd.lab.home.arpa` in plain text.
-2. Traefik reads only that field, finds the TLSRoute, and opens a TCP connection to one of `argocd-server`'s pods (Service port 443, pod port 8080 **(live)**).
-3. From then on Traefik copies bytes in both directions without decrypting them. The handshake completes with Argo CD, which presents its own certificate (issuer `O=Argo CD`).
+1. The browser connects to `192.168.1.30:443` (Service port 443, pod port 8443) and starts a TLS handshake with the SNI `argocd.lab.home.arpa`.
+2. Traefik answers with its wildcard certificate for `*.lab.home.arpa`, issued by the lab's CA `homelab internal CA`. The Mac trusts that CA (System keychain), so there's no warning. cert-manager renews the certificate every 90 days, and Traefik picks up the new one by itself.
+3. Traefik decrypts the request, reads the `Host` header and finds the HTTPRoute `argocd-server`, like any HTTP app.
+4. The BackendTLSPolicy for the Service `argocd-server` tells Traefik to connect with TLS. Traefik opens a **second** TLS connection to one of Argo CD's pods (Service port 443, pod port 8080 **(live)**), and checks Argo CD's certificate against the CA in the ConfigMap `homelab-ca`, for the name `argocd-server.argocd.svc.cluster.local`.
+5. Argo CD presents its own certificate from the same CA (the Secret `argocd-server-tls`, from cert-manager). If the check fails, Traefik answers `500 Internal Server Error` and logs the reason, for example `certificate signed by unknown authority`.
 
-Traefik can't see the HTTP inside, so it can't route by path or log URLs for this name: a TLSRoute matches on the hostname only. An unknown name on 443 gets Traefik's own `TRAEFIK DEFAULT CERT` and a `404`. Once Traefik ends TLS itself with a cert-manager certificate (plan, Phase 4), Argo CD's route becomes an ordinary HTTPRoute; browsers trust it once they trust the lab's CA, or once a domain brings Let's Encrypt.
+So the connection is encrypted on both legs, and Traefik can see the HTTP in between: it logs URLs, and could route by path. Plain HTTP to any `*.lab.home.arpa` name gets a `301` to HTTPS; `hello` names its host exactly, which wins over the wildcard, so it answers on plain HTTP too. A name outside `*.lab.home.arpa` on 443 gets Traefik's own `TRAEFIK DEFAULT CERT`.
+
+Argo CD reloads `argocd-server-tls` only because the Secret carries the label `app.kubernetes.io/part-of: argocd`: Argo CD watches only Secrets with that label for changes. Without it, Argo CD kept its self-signed certificate on 2026-12-28 ([journal](journal/2026-12-28-traefik-tls.md)).
 
 ### Useful inspection commands
 
@@ -1002,14 +1008,16 @@ For you, with `klab` (Claude uses plain `kubectl` with its own read-only identit
 # on workstation: the routing objects and their status
 klab get gatewayclass
 klab -n traefik get gateway traefik-gateway -o jsonpath='{range .status.listeners[*]}{.name}: {.attachedRoutes} routes{"\n"}{end}'
-klab get httproute,tlsroute -A
+klab -n traefik get listenerset lab-https -o jsonpath='{range .status.listeners[*]}{.name}: {.attachedRoutes} routes{"\n"}{end}'
+klab get httproute,listenerset -A
+klab -n argocd get backendtlspolicy argocd-server
 klab -n hello describe httproute hello        # conditions: Accepted, ResolvedRefs
 
 # on workstation: Traefik itself
 klab -n traefik get pods -o wide               # one per node
 klab -n traefik logs -l app.kubernetes.io/name=traefik --prefix --tail=5   # access log, real client IPs
 curl -s -o /dev/null -w '%{http_code}\n' --resolve hello.lab.home.arpa:80:192.168.1.30 http://hello.lab.home.arpa/
-openssl s_client -connect 192.168.1.30:443 -servername argocd.lab.home.arpa </dev/null 2>/dev/null | openssl x509 -noout -issuer
+openssl s_client -connect 192.168.1.30:443 -servername argocd.lab.home.arpa </dev/null 2>/dev/null | openssl x509 -noout -text | grep -E 'Issuer:|DNS:'
 ```
 
 ---
@@ -1043,7 +1051,7 @@ flowchart LR
 ```
 
 - **Argo CD to GitHub.** The repo is public, so Argo CD needs no credentials. The `argocd-repo-server` pod (on `hl-node2` **(live)**) opens an HTTPS connection (`:443`) to `github.com`. The packet leaves the pod, is masqueraded to the node's IP, leaves via the router's NAT, and the reply returns the same way. DNS for `github.com` goes pod to CoreDNS to router. The poll interval is 120 s plus up to 60 s jitter (the `timeout.reconciliation` setting). Helm charts like MetalLB's come from `https://metallb.github.io/metallb` over the same path, and container images are pulled from registries (`docker.io`, `quay.io`) over HTTPS by containerd on each node.
-- **The UI through Traefik.** Argo CD's Service is `ClusterIP` only (`argocd-server`, ports `80` and `443`, **(live)**). Since runbook 07, `https://argocd.lab.home.arpa` reaches it through Traefik with TLS passthrough ([section 8](#tls-passthrough-argo-cd)), from any device on the home network, so the admin password is the only thing in front of it. The port-forward still works as a fallback: `klab -n argocd port-forward svc/argocd-server 8080:443` opens `https://localhost:8080` on the Mac and tunnels over the API server's connection (Mac to `192.168.1.11:6443`, API server to the kubelet on the pod's node, into the pod), opening nothing on the LAN.
+- **The UI through Traefik.** Argo CD's Service is `ClusterIP` only (`argocd-server`, ports `80` and `443`, **(live)**). `https://argocd.lab.home.arpa` reaches it through Traefik, which ends TLS and re-encrypts to Argo CD ([section 8](#https-traefik-ends-tls-and-re-encrypts-to-argo-cd)), from any device on the home network, so the admin password is the only thing in front of it. The port-forward still works as a fallback: `klab -n argocd port-forward svc/argocd-server 8080:443` opens `https://localhost:8080` on the Mac and tunnels over the API server's connection (Mac to `192.168.1.11:6443`, API server to the kubelet on the pod's node, into the pod), opening nothing on the LAN.
 - **From a commit to traffic, then and now.** When `hello` got `.49` (2026-12-20), a push changed the LAN: MetalLB assigned the address, `kube-proxy` on every node wrote rules for it, and a speaker started answering ARP. Adding an app behind Traefik changes nothing on the LAN side:
   1. `git push` puts the app's `ClusterIP` Service and its `HTTPRoute` on GitHub.
   2. Argo CD notices within about 3 minutes and applies both through the API server.
@@ -1072,12 +1080,12 @@ Everything the lab depends on, and who uses it. Nothing here is exposed to the i
 | 9443 | TCP | MetalLB controller pod | Validating webhook, reached through the Service `metallb-webhook-service` on port 443 | Confirmed |
 | ARP | Layer 2 (not TCP/UDP) | The whole LAN | MetalLB announcing `.30` | `tcpdump ... arp` |
 | 80 | TCP | `192.168.1.30` (LoadBalancer IP) | Traefik's `web` listener (pod port 8000): every HTTP app, by `Host` header | Confirmed |
-| 443 | TCP | `192.168.1.30` (LoadBalancer IP) | Traefik's `websecure` listener (pod port 8443): TLS passthrough by SNI, today only Argo CD | Confirmed |
+| 443 | TCP | `192.168.1.30` (LoadBalancer IP) | Traefik's `https` listener from the ListenerSet `lab-https` (pod port 8443; the Service port is still named `websecure`): HTTPS for every `*.lab.home.arpa` app, ended by Traefik | Confirmed |
 | 30000-32767 | TCP | Every node | NodePort range. Traefik uses **30463** (80) and **30877** (443) | Confirmed |
 | 32121 | TCP | Every node | Traefik Service's `healthCheckNodePort` (from `externalTrafficPolicy: Local`); MetalLB doesn't use it | Confirmed |
 | 53 | UDP + TCP | `10.43.0.10` (CoreDNS) | Name resolution for every pod. Metrics on 9153 | Confirmed |
 | 443 | TCP | Outbound to the internet | Argo CD repo-server to `github.com`; Helm repos `metallb.github.io`, `traefik.github.io`, `charts.jetstack.io` and `charts.external-secrets.io`; image registries; Bitwarden's `api.bitwarden.com` and `identity.bitwarden.com` (from the SDK server) | Through the router's NAT |
-| 80 / 443 | TCP | Argo CD `argocd-server` Service (ClusterIP) | The UI, forwarded to the pod's 8080. Reached through Traefik's TLS passthrough, or a local `8080` port-forward | Confirmed Service ports 80, 443 |
+| 80 / 443 | TCP | Argo CD `argocd-server` Service (ClusterIP) | The UI, forwarded to the pod's 8080. Reached through Traefik, which re-encrypts to it, or a local `8080` port-forward | Confirmed Service ports 80, 443 |
 | 6379, 8081, 7000 | TCP | Argo CD pods, in-cluster | Redis, repo-server, ApplicationSet webhook | Cluster-internal only |
 
 Firewalls: nothing in this lab filters traffic on the nodes besides the rules k3s adds (kube-proxy and the network policy controller). A node firewall is mentioned as a possible later decision in [ADR-0011](decisions/0011-ipv6-off-on-nodes.md); if it is ever added, it must allow `8472/udp`, `10250/tcp`, `6443/tcp`, `7946` and the NodePort range between the nodes, or the cluster breaks in confusing ways.
@@ -1086,9 +1094,9 @@ Firewalls: nothing in this lab filters traffic on the nodes besides the rules k3
 
 ## 11. What changes next
 
-Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30`, the previous item here, is done ([section 8](#8-traefik-and-the-gateway-api)), cert-manager is installed too, with the lab's own CA ([runbook 10](runbooks/10-cert-manager.md)), and External Secrets fetches secrets from Bitwarden ([runbook 11](runbooks/11-external-secrets.md)).
+Short version; each item gets its own runbook when it arrives ([plan](plan.md)). Traefik on `.30` is done ([section 8](#8-traefik-and-the-gateway-api)), cert-manager is installed too, with the lab's own CA ([runbook 10](runbooks/10-cert-manager.md)), External Secrets fetches secrets from Bitwarden ([runbook 11](runbooks/11-external-secrets.md)), and Traefik ends TLS itself ([runbook 13](runbooks/13-traefik-tls.md)).
 
-- **Traefik ends TLS itself (Phase 4).** With a certificate from `homelab-ca`, or from Let's Encrypt if a domain is bought, Traefik ends TLS on `websecure`, and Argo CD's TLSRoute becomes an HTTPRoute.
+- **Let's Encrypt (Phase 4, only with a domain).** A second issuer, so devices that don't trust the lab's CA get trusted HTTPS too.
 - **Local DNS (Phase 4).** The router is locked, so a Pi-hole or AdGuard Home instance would hold records like `*.lab.home.arpa -> 192.168.1.30`. Its address must be handed out by DHCP (not possible on a locked router, so devices set it by hand) or used per device, and CoreDNS can forward that zone to it through the `coredns-custom` hook shown in [section 5](#coredns-and-how-a-pod-finds-a-service).
 - **kube-vip for the API VIP (Phase 8).** A virtual IP (`.10`) that floats between the three servers, using the same ARP trick as MetalLB, so `kubectl` and the agents keep one address when a server dies. The VIP is added to `tls-san`, and the kubeconfigs switch to it. It also removes the "`hl-node1` is also the announcer and the API server" problem.
 - **A third node (Phase 8).** `hl-node3` at `.13` gets `10.42.2.0/24`, another flannel tunnel peer and another MetalLB speaker.
@@ -1106,7 +1114,7 @@ Mac --ARP--> announcer node --iptables--> Traefik pod --route--> app pod
 
 1. **Does the Mac find the node?** (the name in `/etc/hosts`, ARP, MetalLB)
 2. **Does the node have rules for Traefik's Service, with a local Traefik pod?** (kube-proxy, `externalTrafficPolicy: Local`)
-3. **Does Traefik have a route for the name?** (Gateway, HTTPRoute or TLSRoute status)
+3. **Does Traefik have a route for the name?** (Gateway, ListenerSet and HTTPRoute status)
 4. **Does the app's pod answer?** (the app, EndpointSlices)
 
 ### Step by step
@@ -1154,7 +1162,8 @@ ip route | grep -E 'flannel|cni0'                   # pod routes present?
 | `curl` by name to `.30` fails but the announcer's NodePort works | The problem is only MetalLB or ARP | Speaker logs, ARP cache |
 | NodePort fails too | `kube-proxy` rules, or Traefik's pods | Traefik's EndpointSlices and pods, node's iptables |
 | Traefik answers `404` | No route matches the name: a typo in the `Host` or in `hostnames`, a request to the bare IP, or the route isn't `Accepted` | `klab get httproute -A`; `describe` the route for `NotAllowedByListeners` or `NoMatchingParent` ([runbook 07 step 7](runbooks/07-traefik.md#7-if-something-is-stuck)) |
-| `https://...` shows `TRAEFIK DEFAULT CERT` | No TLSRoute matched the SNI, so Traefik answered itself | The TLSRoute's conditions and `hostnames` |
+| `https://...` shows `TRAEFIK DEFAULT CERT` | No HTTPS listener serves the name: it isn't under `*.lab.home.arpa`, or the ListenerSet isn't programmed | `klab -n traefik describe listenerset lab-https`; the certificate `lab-wildcard` ([runbook 13 step 6](runbooks/13-traefik-tls.md#6-if-something-is-stuck)) |
+| Argo CD answers `500 Internal Server Error` over HTTPS | Traefik doesn't accept Argo CD's certificate on the second leg | Traefik's log names the reason; Argo CD's log says which certificate it loaded ([runbook 13 step 6](runbooks/13-traefik-tls.md#6-if-something-is-stuck)) |
 | Traefik answers, but `502` or `503` | Traefik found the route, but no ready app pod answers | The app's EndpointSlices and pods; Traefik's log line for the request |
 | Works for some requests, hangs for others | Some endpoints are dead or unreachable: a pod on the other node, or the VXLAN tunnel is broken | `klab -n hello get endpointslices` (stale pods?); `tcpdump udp port 8472` on both nodes; pod MTU |
 | Fails for about 40 to 50 s after a node went down, then recovers | Normal failover: stale endpoints until the node is `NotReady` ([section 7](#failover-timeline)) | `klab get nodes` |
@@ -1203,8 +1212,8 @@ Two cautions: ping isn't a good test here (see [section 6](#how-kube-proxy-imple
 | **Readiness probe** | A check that decides whether a pod receives Service traffic |
 | **Selector / label** | Tags on objects and a query on them; how a Service finds its pods |
 | **SNI** | Server Name Indication: the hostname a client sends, unencrypted, at the start of a TLS handshake |
-| **TLS passthrough** | The proxy routes by SNI and forwards the connection still encrypted; the app keeps its own certificate |
-| **TLSRoute** | Gateway API route for passthrough: connections for a hostname go to a Service, matched by SNI |
+| **TLS passthrough** | The proxy routes by SNI and forwards the connection still encrypted; the app keeps its own certificate. This lab used it for Argo CD until runbook 13 |
+| **TLS termination and re-encryption** | The proxy ends the client's TLS, then opens a new TLS connection to the app and checks the app's certificate (a BackendTLSPolicy in Gateway API) |
 | **Sysctl** | A kernel setting changed at run time |
 | **veth pair** | A virtual Ethernet cable; one end in the pod, one on the node |
 | **VIP** | Virtual IP: an address not tied to one machine (MetalLB's, kube-vip's) |

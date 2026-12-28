@@ -82,7 +82,7 @@ Install each through GitOps, one at a time, and verify before the next.
 - [x] **cert-manager** with the lab's internal CA (the Bitwarden SDK server needs a certificate, [ADR-0015](decisions/0015-cluster-secrets.md), [runbook 10](runbooks/10-cert-manager.md))
 - [ ] **Let's Encrypt** (DNS-01) as a second issuer, if a domain is bought (see Open questions)
 - [x] **Secrets**: External Secrets Operator pulling from Bitwarden Secrets Manager ([ADR-0015](decisions/0015-cluster-secrets.md), [runbook 11](runbooks/11-external-secrets.md)); first real secret fetched from Bitwarden (the DNS-01 token, or a test secret while there is no domain), nothing secret in Git; deny rules for `bw`/`bws` in the permission template. Done 2026-12-26 with the test secret `smoke-test`; the DNS-01 token waits for a domain
-- [ ] **Traefik ends TLS itself** with cert-manager certificates (the internal CA, or Let's Encrypt with a domain); Argo CD's TLSRoute becomes an HTTPRoute, re-encrypted to Argo CD ([ADR-0017](decisions/0017-tls-at-traefik-re-encrypt-to-argocd.md), [runbook 13](runbooks/13-traefik-tls.md))
+- [x] **Traefik ends TLS itself** with cert-manager certificates (the internal CA, or Let's Encrypt with a domain); Argo CD's TLSRoute becomes an HTTPRoute, re-encrypted to Argo CD ([ADR-0017](decisions/0017-tls-at-traefik-re-encrypt-to-argocd.md), [runbook 13](runbooks/13-traefik-tls.md)). Done 2026-12-28 with the lab's CA; Let's Encrypt waits for a domain
 - [ ] **Longhorn** for replicated volumes (needs `open-iscsi` and `nfs-common` on nodes), replica count 2
 - [ ] Local DNS: wildcard `*.lab.home.arpa` (or your domain) pointing at the Traefik IP, in the router or Pi-hole/AdGuard
 

@@ -42,6 +42,7 @@ Newest first.
 
 | Date | Topic |
 | --- | --- |
+| [2026-12-28](2026-12-28-traefik-tls.md) | Traefik ends TLS, and re-encrypts to Argo CD |
 | [2026-12-26](2026-12-26-external-secrets.md) | External Secrets with Bitwarden |
 | [2026-12-26](2026-12-26-cert-manager.md) | Secrets from Bitwarden, and cert-manager with the lab's own CA |
 | [2026-12-25](2026-12-25-ci-and-agent-review.md) | What the reviewer caught, and CI with an agent review |
