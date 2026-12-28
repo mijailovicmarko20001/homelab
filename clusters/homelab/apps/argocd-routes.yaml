@@ -1,13 +1,16 @@
-# Routes to Argo CD's own UI through Traefik. Argo CD itself was installed by hand (runbook 05),
-# so only these routes come from Git; prune removes them if the folder is emptied.
+# Argo CD's own UI through Traefik: its HTTPRoute, its server certificate and the policy that makes Traefik
+# re-encrypt to it (ADR-0017). Argo CD itself was installed by hand (runbook 05), so only these come from
+# Git; prune removes them if the folder is emptied.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: argocd-routes
   namespace: argocd
   annotations:
-    # After traefik (-8), whose Gateway the routes attach to.
-    argocd.argoproj.io/sync-wave: "-7"
+    # After traefik-tls (-4), whose HTTPS listener the route attaches to; the certificate also needs
+    # cert-manager and the lab's CA (-6, -5). Shares -3 with external-secrets-config, and comes up even
+    # while that one waits for its Bitwarden token on a rebuilt cluster.
+    argocd.argoproj.io/sync-wave: "-3"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -23,3 +26,6 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    retry:   # see metallb-config.yaml: the first sync may meet a webhook that is still starting
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}

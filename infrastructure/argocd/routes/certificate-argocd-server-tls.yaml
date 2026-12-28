@@ -1,0 +1,29 @@
+# Argo CD's own server certificate, from the lab's CA (ADR-0017). Traefik ends the browser's TLS, then opens
+# a second TLS connection to argocd-server and checks this certificate against the lab's CA
+# (backendtlspolicy-argocd-server.yaml). argocd-server reads the Secret argocd-server-tls by that name and
+# reloads it on renewal without a restart; until it exists, it serves a self-signed certificate of its own.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-server-tls
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"   # before the policy and the route that rely on it
+spec:
+  secretName: argocd-server-tls
+  dnsNames:
+    - argocd-server.argocd.svc.cluster.local   # the name Traefik checks (the policy's hostname)
+    - argocd-server.argocd.svc
+    - argocd-server
+  duration: 2160h      # 90 days
+  renewBefore: 720h    # renew 30 days before it expires
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: homelab-ca

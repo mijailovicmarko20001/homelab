@@ -1,6 +1,6 @@
 # Traefik (Phase 4, ADR-0013): the upstream Helm chart, with our values from this repo.
 # It serves 192.168.1.30 (a MetalLB IP) and routes by hostname: HTTP through Gateway API HTTPRoutes,
-# and TLS passthrough on 443 through TLSRoutes.
+# and HTTPS on 443 through the ListenerSet in infrastructure/traefik/tls (ADR-0017).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

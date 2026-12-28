@@ -11,7 +11,12 @@ spec:
   parentRefs:
     - name: traefik-gateway
       namespace: traefik
-      sectionName: web   # the Gateway's HTTP listener
+      sectionName: web   # the Gateway's HTTP listener: kept, as the plain-HTTP check older runbooks use
+    - group: gateway.networking.k8s.io
+      kind: ListenerSet
+      name: lab-https    # HTTPS, ended by Traefik with the wildcard certificate (ADR-0017)
+      namespace: traefik
+      sectionName: https
   hostnames:
     - hello.lab.home.arpa
   rules:

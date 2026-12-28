@@ -2,7 +2,8 @@
 #   chart traefik 43.4.0 from https://traefik.github.io/charts, which ships Traefik v3.8.3
 # The image comes from the chart's own version, so a chart bump (by Renovate) is also the image bump.
 # Routing is Gateway API first (ADR-0013): the chart creates the GatewayClass `traefik` and one shared
-# Gateway, and apps attach HTTPRoutes (or TLSRoutes, for passthrough on 443) to it.
+# Gateway, and apps attach HTTPRoutes to it. HTTPS on 443 comes from the ListenerSet `lab-https` in
+# infrastructure/traefik/tls (ADR-0017), not from here.
 # The Gateway API CRDs come from k3s (v1.7.0), not this chart.
 
 # Two replicas, one per node, so either laptop can take the traffic (see the Service below).
@@ -53,21 +54,19 @@ providers:
 
 # The one shared Gateway (in the traefik namespace).
 gateway:
+  # Lets ListenerSets in the traefik namespace add listeners to this Gateway. The HTTPS listener is one
+  # (infrastructure/traefik/tls): it needs a certificate from cert-manager, which syncs after Traefik, and a
+  # listener here that points at a missing certificate would mark the Gateway Degraded and stall every
+  # later sync wave (ADR-0017).
+  allowedListeners:
+    namespaces:
+      from: Same
   listeners:
     web:
       port: 8000
       protocol: HTTP
       # Lets HTTPRoutes in any namespace attach. The default (Same) only allows the traefik namespace,
       # and each app lives in its own namespace (CLAUDE.md conventions).
-      namespacePolicy:
-        from: All
-    # Port 443 (the Service maps it to 8443). Passthrough: Traefik reads only the hostname the client
-    # asks for (TLS SNI) and forwards the still-encrypted connection, so the app keeps its own
-    # certificate. For Argo CD until Traefik ends TLS itself (plan, Phase 4); TLSRoutes attach here, not HTTPRoutes.
-    websecure:
-      port: 8443
-      protocol: TLS
-      mode: Passthrough
       namespacePolicy:
         from: All
 

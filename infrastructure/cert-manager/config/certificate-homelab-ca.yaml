@@ -1,5 +1,6 @@
 # The lab's internal certificate authority. Its key is generated inside the cluster, stored in the
-# Secret homelab-ca in this namespace, and never leaves it; nothing about it is in Git but this request.
+# Secret homelab-ca in this namespace, and never leaves it. Only its public certificate is in Git, in
+# infrastructure/argocd/routes/configmap-homelab-ca.yaml, copied there by hand (runbook 13).
 # Clients trust the CA's certificate once, and keep trusting every certificate it signs, until the CA's own
 # certificate expires: after it renews (once in 10 years), they need the renewed copy before the old one ends.
 apiVersion: cert-manager.io/v1

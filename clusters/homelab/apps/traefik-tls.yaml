@@ -1,0 +1,29 @@
+# HTTPS through Traefik (infrastructure/traefik/tls, ADR-0017, runbook 13): the wildcard certificate, the
+# HTTPS listener and the redirect from HTTP. A separate Application in a later wave than Traefik, because
+# the certificate needs cert-manager and the lab's CA (-6, -5).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik-tls
+  namespace: argocd
+  annotations:
+    # After cert-manager-config (-5). Shares -4 with external-secrets, which also needs only the CA.
+    argocd.argoproj.io/sync-wave: "-4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mijailovicmarko20001/homelab.git
+    targetRevision: main
+    path: infrastructure/traefik/tls
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:   # see metallb-config.yaml: the first sync may meet a webhook that is still starting
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
